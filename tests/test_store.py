@@ -422,6 +422,21 @@ def test_archive_unknown_id_is_a_noop(root):
     assert s.get("000000000000") is None
 
 
+def test_archive_rejects_an_invalid_id(root):
+    s = Store(root)
+    with pytest.raises(ValueError, match="12 lowercase hex"):
+        s.archive("not-an-id")
+    assert not s.events.exists()
+
+
+@pytest.mark.parametrize(
+    "body", ["before\u009b[31mred", "before\u2028after", "before\u2029after"]
+)
+def test_save_rejects_c1_and_unicode_line_separators(store, body):
+    with pytest.raises(ValueError, match="control"):
+        store.save(kind="fact", title="safe", body=body)
+
+
 def test_rebuild_does_not_certify_events_written_during_it(root, monkeypatch):
     """Un append externo a mitad del rebuild no puede darse por aplicado."""
     s = Store(root)

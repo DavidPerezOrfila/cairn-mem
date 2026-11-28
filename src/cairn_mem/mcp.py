@@ -420,12 +420,18 @@ def _get(server, args):
     memory_id = args.get("id")
     if not isinstance(memory_id, str) or not memory_id:
         raise ValueError("missing argument: id")
-    try:
-        memory = server.store().get(memory_id)
-    except FileNotFoundError:
-        memory = None
-    if memory is None and personal_dir().exists():
-        memory = server.personal().get(memory_id)
+    scope = args.get("scope")
+    if scope is not None:
+        scope = _scope(args)
+    if scope == "personal":
+        memory = server.personal().get(memory_id) if personal_dir().exists() else None
+    else:
+        try:
+            memory = server.store().get(memory_id)
+        except FileNotFoundError:
+            memory = None
+        if memory is None and scope is None and personal_dir().exists():
+            memory = server.personal().get(memory_id)
     if memory is None:
         raise ValueError(f"memory {memory_id} does not exist")
     return json.dumps(memory, ensure_ascii=False)
