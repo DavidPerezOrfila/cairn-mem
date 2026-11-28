@@ -538,11 +538,16 @@ and 4 unless a sandbox and explicit GitHub/credential controls are configured.
 Recommended order: 1 and 4 in Claude Code; 2 and 5 may run in OpenCode or PI.dev; keep 3
 in Claude Code for the outward-facing release and its existing approvals.
 
-Status 2026-11-28: 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0, #96 and tag
-`v0.18.0`) and 5 (coverage gate) are done. The suite measures 95.14 % (2,244 statements,
-109 missed) with 617 passed, 11 skipped and 4 xfailed; CI enforces `fail_under = 80` in all
-six matrix cells without exclusions. The `bench/ab.py` temporary-directory debt is closed.
-Bash save-attribution hardening (4) stays open.
+Status 2026-11-28: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0,
+#96 and tag `v0.18.0`), 4 (Bash save-attribution hardening) and 5 (coverage gate, #99)
+are done. The suite measures 95.22 % (2,258 statements, 108 missed) with 646 passed,
+11 skipped and 4 xfailed; CI enforces `fail_under = 80` in all six matrix cells without
+exclusions. The `bench/ab.py` temporary-directory debt is closed.
+
+Bash save-attribution hardening recognizes quoted and argparse-abbreviated
+`--personal`. A project save after any prior `cd` is ambiguous rather than falsely
+attributed, so the hook falls back to the project-event delta. Wheel and sdist contain
+the updated hook byte-for-byte.
 
 ### Minors
 

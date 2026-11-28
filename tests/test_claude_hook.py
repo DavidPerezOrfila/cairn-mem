@@ -104,16 +104,18 @@ def test_command_name_normalizes_shell_spellings(hook, token, expected):
 @pytest.mark.parametrize(
     ("tokens", "expected"),
     [
-        ([], False),
+        ([], None),
         (["cairn", "save"], True),
         (["cairn-mem.exe", "save", "--kind", "fact"], True),
         (["uv", "run", "--quiet", "cairn", "save"], True),
         (["pipx", "run", "cairn-mem.exe", "save"], True),
-        (["uv", "run", "--quiet"], False),
-        (["uv"], False),
-        (["echo", "cairn", "save"], False),
-        (["cairn", "search"], False),
+        (["uv", "run", "--quiet"], None),
+        (["uv"], None),
+        (["echo", "cairn", "save"], None),
+        (["cairn", "search"], None),
         (["cairn", "save", "--personal"], False),
+        (["cairn", "save", "--pers"], False),
+        (["cairn", "save", '"--personal"'], False),
     ],
 )
 def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
@@ -129,11 +131,39 @@ def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
         ("uv run --quiet cairn save", True),
         ("echo cairn save", False),
         ("cairn save --personal", False),
-        ('cairn save "unterminated', False),
+        ("cairn save --pers", False),
+        ("cairn save --p", False),
+        ('cairn save "--personal"', False),
+        ("cairn save '--personal'", False),
+        ("cairn save --title=--personal --body x", True),
+        ("cairn save && cd /tmp", True),
+        ("cd /tmp && cairn save", None),
+        ("cd /tmp; cairn save --personal", False),
+        ("cd /tmp && cairn save --personal && cairn save", None),
+        ("cd /tmp && cairn save --title=--personal --body x", None),
+        ('cairn save "unterminated', None),
     ],
 )
-def test_bash_save_parses_segments_without_executing_them(hook, command, expected):
+def test_bash_save_classifies_project_personal_and_ambiguous_commands(
+    hook, command, expected
+):
     assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd src && cairn save",
+        "cd .. && cairn save",
+        "cd /tmp || cairn save",
+        "cd /tmp & cairn save",
+        "cd /tmp | cairn save",
+        "cd /tmp; cairn save",
+        'cd "$TARGET" && cairn save',
+    ],
+)
+def test_bash_save_treats_any_prior_cd_as_ambiguous(hook, command):
+    assert hook._bash_save(command) is None
 
 
 @pytest.mark.parametrize(
