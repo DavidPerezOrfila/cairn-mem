@@ -538,8 +538,9 @@ and 4 unless a sandbox and explicit GitHub/credential controls are configured.
 Recommended order: 1 and 4 in Claude Code; 2 and 5 may run in OpenCode or PI.dev; keep 3
 in Claude Code for the outward-facing release and its existing approvals.
 
-Status 2026-11-27: 1 (S28.2, `e0462fa`), 2 (S28.3, #95) and 3 (release 0.18.0, #96 and tag
-`v0.18.0`) are done; 4 and 5 stay open.
+Status 2026-11-28: 1 (S28.2, `e0462fa`), 2 (S28.3, #95) and 3 (release 0.18.0, #96 and tag
+`v0.18.0`) are done. The `bench/ab.py` temporary-directory debt is closed. Bash
+save-attribution hardening (4) and coverage measurement (5) stay open.
 
 ### Minors
 

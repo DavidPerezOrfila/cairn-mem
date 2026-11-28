@@ -64,6 +64,11 @@ codes but not the leak.
 
 ## Debt left open
 
-`bench/ab.py` still uses `mkdtemp` and removes it with
-`shutil.rmtree(..., ignore_errors=True)`: same silent-leak shape, but it drives OpenCode
-subprocesses and no line of it measures the store.
+Closed (2026-11-28): `bench/ab.py` now uses a `TemporaryDirectory` context and closes
+every `Store` from `_prepare` with `contextlib.closing`, so an exception in the loop still
+leaves the directory deletable (same shape as the rest of the benches). Evidence in
+`tests/test_bench_hygiene.py` (9): `test_ab_bench_removes_its_temp_dir` and
+`test_ab_bench_cleans_up_when_the_run_raises` fake `_run`, so they never invoke `opencode`
+or spend tokens; they assert the tracked `TemporaryDirectory` is created and `tmp_path`
+ends empty, in the success path and when `_run` raises. RED was real: both failed against
+the `mkdtemp` + `rmtree(ignore_errors=True)` version (`assert ([])` on `created`).

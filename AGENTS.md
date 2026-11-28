@@ -9,7 +9,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (548 collected: 533 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
+  `tests/` (550 collected: 535 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
   without symlinks or POSIX permission bits) covers the CLI, the store, the
   L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and
   search filters), sessions,

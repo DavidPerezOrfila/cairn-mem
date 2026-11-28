@@ -110,3 +110,29 @@ def test_retrieval_bench_removes_its_temp_dir(monkeypatch, tmp_path):
     dataset = BENCH / "retrieval.jsonl"
     assert module.main(["--file", str(dataset), "--json"]) == 0
     assert created and not list(tmp_path.iterdir())
+
+
+def test_ab_bench_removes_its_temp_dir(monkeypatch, tmp_path):
+    module = _module("ab")
+    created = _track_tempdirs(monkeypatch, tmp_path)
+
+    def fake_run(directory, prompt, timeout=240):
+        return {"answer": "60", "tokens": 1, "tools": 1, "exit": 0}
+
+    monkeypatch.setattr(module, "_run", fake_run)
+    assert module.main(["--reps", "1"]) == 0
+    assert created and not list(tmp_path.iterdir())
+
+
+def test_ab_bench_cleans_up_when_the_run_raises(monkeypatch, tmp_path):
+    """Un error en el bucle no puede dejar el directorio (ni el Store) sin cerrar."""
+    module = _module("ab")
+    created = _track_tempdirs(monkeypatch, tmp_path)
+
+    def boom(directory, prompt, timeout=240):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(module, "_run", boom)
+    with pytest.raises(RuntimeError):
+        module.main(["--reps", "1"])
+    assert created and not list(tmp_path.iterdir())
