@@ -3,13 +3,14 @@
 ## State and scope
 
 - **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
-  through S29 is implemented; Bash save-attribution hardening and the 80 % coverage gate remain
-  open. The changelog, the open items and the conditions that reopen them live in `PLAN.md`
-  §4, §4.1 and §5; this file carries the current contract only, never a restatement of them.
+  through S29 is implemented; Bash save-attribution hardening remains open. The 80 %
+  coverage gate is fixed in CI. The changelog, the open items and the conditions that
+  reopen them live in `PLAN.md` §4, §4.1 and §5; this file carries the current contract
+  only, never a restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (550 collected: 535 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
+  `tests/` (632 collected: 617 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
   without symlinks or POSIX permission bits) covers the CLI, the store, the
   L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and
   search filters), sessions,
@@ -19,7 +20,8 @@
   fixes, `doctor`, `setup`/`export`, `CAIRN_LANG`, the write-side A/B detection and resumable
   rows, the Claude Code `Stop` arm, the `setup` hook install path for both harnesses,
   the backlog benches and the bench hygiene, the MCP
-  tool-selection eval and its real-store damage gate.
+  tool-selection eval and its real-store damage gate, and direct Claude Code hook
+  parsing/attribution/state tests.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `PLAN.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has
@@ -67,7 +69,9 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   modules you already deleted from the tree. One wheel included the old importer
   because of an orphan `build/lib/`.
 - CI lives in `.github/workflows/ci.yml`: ubuntu/macos/windows × Python 3.10 and 3.14
-  (tests, ruff and mypy). There is no ruff config and no pre-commit, so also verify locally
+  (tests with coverage, ruff and mypy). `[tool.coverage.report] fail_under = 80` is the
+  single threshold; CI runs `pytest -q --cov=src --cov-report=term-missing` without
+  omitting shipped assets. There is no ruff config and no pre-commit, so also verify locally
   (pytest, ruff, mypy and the criteria in `PLAN.md`).
 - Python 3.10+, **standard library only** in the core. `dev` only adds pytest, pytest-cov,
   ruff and mypy.

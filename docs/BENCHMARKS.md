@@ -450,24 +450,26 @@ paráfrasis en CI y `tests/test_golden.py` sigue midiendo el golden set.
 
 ## Cobertura del test suite (2026-11-28)
 
-Primera medición de cobertura real. `python -m pytest --cov=src --cov-report=term-missing -q`
-con `pytest-cov` en las dev extras (Windows 11, Python 3.14.10):
+Medición con `python -m pytest --cov=src --cov-report=term-missing -q` y
+`pytest-cov` en las dev extras (Windows 11, Python 3.14.10). El baseline fue 86 %;
+la ruta crítica menos cubierta era el hook de Claude Code (10 %), porque sus tests
+de integración lo ejecutan en subprocesos y pytest-cov no recoge esa cobertura.
 
-| Métrica | Valor |
-|---|---|
-| Sentencias / perdidas | 2.244 / 310 |
-| Cobertura total | **86 %** |
-| Tests | 535 passed, 11 skipped, 4 xfailed |
-
-Módulos por debajo del total:
-
-| Módulo | Cobertura | Líneas sin cubrir |
+| Métrica | Baseline | Final |
 |---|---|---|
-| `assets/stop/claude_code.py` | 10 % | el hook `Stop` completo (205/228): los tests lo ejecutan en un subproceso, pero pytest-cov no recoge esa cobertura |
-| `doctor.py` | 87 % | ramas de error y warnings puntuales (20/153) |
-| `mcp.py` | 91 % | errores de protocolo y ramas de fallo (20/229) |
-| `jsonl.py`, `paths.py`, `export.py` | 93-94 % | ramas POSIX/symlink y rutas de repair |
+| Sentencias / perdidas | 2.244 / 309 | 2.244 / 109 |
+| Cobertura total | 86 % | **95,14 %** |
+| Tests | 535 passed, 11 skipped, 4 xfailed | 617 passed, 11 skipped, 4 xfailed |
+| Hook Claude Code | 10 % | **98 %** (4/228 sin cubrir) |
 
-El resto está en 95-100 % (`store.py` 97 %, `cli.py` 95 %, `render.py` e `i18n.py` 100 %).
-El umbral 80 % no se implementa todavía. La cobertura total ya lo supera; el paso
-pendiente es fijarlo en CI sin excluir el hook ni reducir los tests existentes.
+`tests/test_claude_hook.py` añade 82 tests directos del asset instalado: parsing de
+comandos, saves de proyecto/personales, resultados fallidos, offsets de transcript,
+baselines por sesión, defensas de symlinks y un empujón como máximo. Los tests de
+subproceso existentes se conservan. No se omite ningún fichero de `src/`.
+
+El umbral único es `[tool.coverage.report] fail_under = 80` en `pyproject.toml`.
+CI ejecuta `pytest -q --cov=src --cov-report=term-missing` en las seis celdas de
+ubuntu/macos/windows × Python 3.10/3.14. El comando local exacto termina con
+`Required test coverage of 80.0% reached. Total coverage: 95.14%`. Como control
+negativo, `python -m coverage report --fail-under=96` sale 1 y confirma que el gate
+no es decorativo.
