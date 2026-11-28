@@ -31,7 +31,7 @@ Homepage = "https://github.com/DavidPerezOrfila/cairn-mem"
 Issues = "https://github.com/DavidPerezOrfila/cairn-mem/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff", "mypy"]
+dev = ["pytest>=8", "pytest-cov", "ruff", "mypy"]
 
 [project.scripts]
 cairn = "cairn_mem.cli:main"

@@ -5,10 +5,10 @@ Requiere el CLI `opencode` en PATH. Ver bench/ab_protocol.md.
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 from cairn_mem.store import Store
@@ -96,9 +96,9 @@ def _prepare(directory: Path, arm: str) -> None:
     if arm == "sin":
         return
     (directory / "AGENTS.md").write_text(_snippet(), encoding="utf-8", newline="\n")
-    store = Store(str(directory / ".cairn"))
-    for kind, title, body in FACTS:
-        store.save(kind=kind, title=title, body=body, why="convencion del equipo")
+    with closing(Store(str(directory / ".cairn"))) as store:
+        for kind, title, body in FACTS:
+            store.save(kind=kind, title=title, body=body, why="convencion del equipo")
 
 
 def _run(directory: Path, prompt: str, timeout: int = 240) -> dict:
@@ -146,9 +146,9 @@ def main(argv=None) -> int:
     parser.add_argument("--tasks", type=int, default=len(TASKS))
     ns = parser.parse_args(argv)
 
-    tmp = Path(tempfile.mkdtemp(prefix="cairn-ab-"))
     rows = []
-    try:
+    with tempfile.TemporaryDirectory(prefix="cairn-ab-") as name:
+        tmp = Path(name)
         for rep in range(ns.reps):
             for arm in ("sin", "con"):
                 for question, expected in TASKS[: ns.tasks]:
@@ -167,8 +167,6 @@ def main(argv=None) -> int:
                         success=expected.lower() in result["answer"].lower(),
                     )
                     rows.append(result)
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
 
     if ns.json:
         print(json.dumps(rows, ensure_ascii=False, indent=2))
