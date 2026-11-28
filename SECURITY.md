@@ -24,7 +24,9 @@ Only the latest release on PyPI receives fixes.
   entry as public to the repository.
 - No network, no LLM. The CLI and the MCP server read and write files only.
 - MCP writes go through a single store per scope. Concurrent processes appending to
-  `.cairn/events.jsonl` are safe because of `O_APPEND` plus one `os.write` per event.
+  `.cairn/events.jsonl` are serialized by a cross-process lock on `<file>.lock`
+  (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere) around tail repair and one
+  `os.write` per event.
 
 Out of scope: the contents of memories you chose to commit, and secrets pasted into an
 agent session that never reached `cairn save`.
