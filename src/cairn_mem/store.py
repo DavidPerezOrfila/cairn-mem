@@ -495,6 +495,7 @@ class Store:
         ts=None,
         source=None,
         keywords=None,
+        write_l0: bool = True,
     ) -> str:
         if kind not in KINDS:
             raise ValueError(f"invalid kind: {kind}")
@@ -584,7 +585,7 @@ class Store:
                 self._apply(event)
             if not self._remember_fingerprint(fingerprint, int(fingerprint[0])):
                 self.rebuild()  # el fichero cambió mientras se certificaba
-            else:
+            elif write_l0:
                 self.write_l0()
         return mid
 

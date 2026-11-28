@@ -15,6 +15,18 @@ def test_save_and_get_long_summary(tmp_path):
     assert sessions.get(sid)["summary"].startswith("## Goal")
 
 
+def test_read_does_not_create_the_session_root(tmp_path):
+    missing = tmp_path / "missing"
+    assert Sessions(str(missing)).all(limit=1) == []
+    assert not missing.exists()
+
+
+def test_negative_limit_returns_no_records(tmp_path):
+    sessions = Sessions(str(tmp_path))
+    sessions.save("recap")
+    assert sessions.all(limit=-1) == []
+
+
 def test_list_latest_first_and_limit(tmp_path):
     sessions = Sessions(str(tmp_path))
     first = sessions.save("uno", ts=1)
@@ -80,7 +92,9 @@ def test_torn_tail_inside_a_multibyte_char_is_ignored(tmp_path):
         '{"op":"session","id":"aaaaaaaaaaaa","ts":1,"summary":"ok"}\n',
         encoding="utf-8",
     )
-    sessions.path.write_bytes(sessions.path.read_bytes() + b'{"op":"session","body":"\xc3')
+    sessions.path.write_bytes(
+        sessions.path.read_bytes() + b'{"op":"session","body":"\xc3'
+    )
 
     assert [record["id"] for record in sessions.all()] == ["aaaaaaaaaaaa"]
     assert sessions.last()["id"] == "aaaaaaaaaaaa"

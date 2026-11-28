@@ -48,10 +48,10 @@ def _valid_id(sid: str) -> str:
 class Sessions:
     def __init__(self, root: str):
         self.path = Path(root) / "sessions.jsonl"
-        self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def save(self, summary: str, id=None, ts=None) -> str:
         summary = self.validate(summary)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
         sid = _valid_id(id) if id is not None else secrets.token_hex(6)
         append_jsonl(
             self.path,
@@ -111,7 +111,7 @@ class Sessions:
             self._records().values(), key=lambda item: item[0], reverse=True
         )
         ordered = [record for _, record in records]
-        return ordered[:limit] if limit is not None else ordered
+        return ordered[: max(0, limit)] if limit is not None else ordered
 
     def _records(self) -> dict[str, tuple[int, dict]]:
         if not self.path.exists():

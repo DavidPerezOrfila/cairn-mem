@@ -228,7 +228,7 @@ def _db(root: Path) -> dict:
             t("missing: rebuilt on open", "no existe: se reconstruye al abrir"),
         )
     try:
-        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
+        with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             stored = dict(conn.execute("SELECT key, value FROM meta").fetchall())
     except sqlite3.Error:
