@@ -4,6 +4,7 @@ SessionStart fija los saves iniciales y el offset del transcript de cada sesión
 exige una herramienta de guardado de proyecto y un evento nuevo en ese proyecto; la
 línea base de instalación es el fallback para sesiones ya en marcha.
 """
+
 import json
 import os
 import re
@@ -45,15 +46,31 @@ def _read_count(path: Path) -> int | None:
     return count if count >= 0 else None
 
 
-def _command_name(token: str) -> str:
+def _unquote(token: str) -> str:
     if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
-        token = token[1:-1]
-    return token.replace("\\", "/").rsplit("/", 1)[-1].lower()
+        return token[1:-1]
+    return token
 
 
-def _save_segment(tokens: list[str]) -> bool:
+def _command_name(token: str) -> str:
+    return _unquote(token).replace("\\", "/").rsplit("/", 1)[-1].lower()
+
+
+def _personal_option(tokens: list[str]) -> bool:
+    for token in tokens:
+        option = _unquote(token).split("=", 1)[0]
+        if (
+            option.startswith("--")
+            and len(option) > 2
+            and "--personal".startswith(option)
+        ):
+            return True
+    return False
+
+
+def _save_segment(tokens: list[str]) -> bool | None:
     if not tokens:
-        return False
+        return None
     index = 0
     name = _command_name(tokens[index])
     if name in {"uv", "pipx"} and len(tokens) > 1 and tokens[1] == "run":
@@ -61,14 +78,15 @@ def _save_segment(tokens: list[str]) -> bool:
         while index < len(tokens) and tokens[index].startswith("-"):
             index += 1
         if index >= len(tokens):
-            return False
+            return None
         name = _command_name(tokens[index])
-    return (
-        name in CAIRN_COMMANDS
-        and index + 1 < len(tokens)
-        and tokens[index + 1] == "save"
-        and "--personal" not in tokens[index + 2 :]
-    )
+    if (
+        name not in CAIRN_COMMANDS
+        or index + 1 >= len(tokens)
+        or tokens[index + 1] != "save"
+    ):
+        return None
+    return not _personal_option(tokens[index + 2 :])
 
 
 def _project_tool_save(name: object, tool_input: object) -> bool | None:
@@ -84,7 +102,7 @@ def _project_tool_save(name: object, tool_input: object) -> bool | None:
     return _bash_save(command) if isinstance(command, str) else None
 
 
-def _bash_save(command: str) -> bool:
+def _bash_save(command: str) -> bool | None:
     try:
         lexer = shlex.shlex(command, posix=False, punctuation_chars=";&|\n")
         lexer.whitespace = " \t\r"
@@ -92,12 +110,18 @@ def _bash_save(command: str) -> bool:
         lexer.commenters = ""
         tokens = list(lexer)
     except ValueError:
-        return False
+        return None
+    directory_changed = False
     segment: list[str] = []
     for token in [*tokens, ";"]:
         if token and set(token) <= COMMAND_SEPARATORS:
-            if _save_segment(segment):
-                return True
+            if segment and _command_name(segment[0]) == "cd":
+                directory_changed = True
+            else:
+                saved = _save_segment(segment)
+                if saved is True:
+                    # Sin ejecutar el shell no se puede saber en qué directorio cae el save.
+                    return None if directory_changed else True
             segment = []
         else:
             segment.append(token)

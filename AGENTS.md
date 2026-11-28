@@ -3,14 +3,14 @@
 ## State and scope
 
 - **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
-  through S29 is implemented; Bash save-attribution hardening remains open. The 80 %
-  coverage gate is fixed in CI. The changelog, the open items and the conditions that
+  through S29 is implemented and remaining-work items 1-5 are closed. The 80 % coverage
+  gate is fixed in CI. The changelog, the open items and the conditions that
   reopen them live in `PLAN.md` §4, §4.1 and §5; this file carries the current contract
   only, never a restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (632 collected: 617 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
+  `tests/` (661 collected: 646 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
   without symlinks or POSIX permission bits) covers the CLI, the store, the
   L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and
   search filters), sessions,
@@ -21,7 +21,8 @@
   rows, the Claude Code `Stop` arm, the `setup` hook install path for both harnesses,
   the backlog benches and the bench hygiene, the MCP
   tool-selection eval and its real-store damage gate, and direct Claude Code hook
-  parsing/attribution/state tests.
+  parsing/attribution/state tests, including Bash scope abbreviations, quoted
+  `--personal`, and ambiguous saves after `cd`.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `PLAN.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has

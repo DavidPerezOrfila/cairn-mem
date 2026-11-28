@@ -457,12 +457,12 @@ de integración lo ejecutan en subprocesos y pytest-cov no recoge esa cobertura.
 
 | Métrica | Baseline | Final |
 |---|---|---|
-| Sentencias / perdidas | 2.244 / 309 | 2.244 / 109 |
-| Cobertura total | 86 % | **95,14 %** |
-| Tests | 535 passed, 11 skipped, 4 xfailed | 617 passed, 11 skipped, 4 xfailed |
-| Hook Claude Code | 10 % | **98 %** (4/228 sin cubrir) |
+| Sentencias / perdidas | 2.244 / 309 | 2.258 / 108 |
+| Cobertura total | 86 % | **95,22 %** |
+| Tests | 535 passed, 11 skipped, 4 xfailed | 646 passed, 11 skipped, 4 xfailed |
+| Hook Claude Code | 10 % | **98 %** (4/242 sin cubrir) |
 
-`tests/test_claude_hook.py` añade 82 tests directos del asset instalado: parsing de
+`tests/test_claude_hook.py` añade 103 tests directos del asset instalado: parsing de
 comandos, saves de proyecto/personales, resultados fallidos, offsets de transcript,
 baselines por sesión, defensas de symlinks y un empujón como máximo. Los tests de
 subproceso existentes se conservan. No se omite ningún fichero de `src/`.
@@ -470,6 +470,6 @@ subproceso existentes se conservan. No se omite ningún fichero de `src/`.
 El umbral único es `[tool.coverage.report] fail_under = 80` en `pyproject.toml`.
 CI ejecuta `pytest -q --cov=src --cov-report=term-missing` en las seis celdas de
 ubuntu/macos/windows × Python 3.10/3.14. El comando local exacto termina con
-`Required test coverage of 80.0% reached. Total coverage: 95.14%`. Como control
+`Required test coverage of 80.0% reached. Total coverage: 95.22%`. Como control
 negativo, `python -m coverage report --fail-under=96` sale 1 y confirma que el gate
 no es decorativo.

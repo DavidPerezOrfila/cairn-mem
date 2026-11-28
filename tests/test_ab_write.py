@@ -584,6 +584,7 @@ def test_cc_transcript_recognizes_successful_bash_saves(tmp_path, command):
         ("Bash", {"command": "cairn save"}),
         ("mcp__cairn__save", {"body": "save", "scope": "personal"}),
         ("Bash", {"command": "cairn save --personal"}),
+        ("Bash", {"command": "cd .. && cairn save"}),
     ],
 )
 def test_cc_transcript_save_without_project_event_still_nudges(
@@ -616,6 +617,8 @@ def test_cc_transcript_save_without_project_event_still_nudges(
     [
         ("mcp__cairn__save", {"body": "save", "scope": "personal"}),
         ("Bash", {"command": "cairn save --personal"}),
+        ("Bash", {"command": "cairn save --pers"}),
+        ("Bash", {"command": 'cairn save "--personal"'}),
     ],
 )
 def test_cc_transcript_personal_saves_do_not_satisfy_project_sessions(
@@ -646,6 +649,49 @@ def test_cc_transcript_personal_saves_do_not_satisfy_project_sessions(
     stopped = _run_cc_hook(script, payload)
     assert stopped.returncode == 0, stopped.stderr
     assert json.loads(stopped.stdout)["decision"] == "block"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cd src && cairn save --kind fact",
+        "cd src; cairn save --kind fact",
+        "cd /tmp || cairn save --kind fact",
+        "cd /tmp & cairn save --kind fact",
+        "cd /tmp | cairn save --kind fact",
+        'cd "$TARGET" && cairn save --kind fact',
+        "cd .. && cairn save --kind fact",
+    ],
+)
+def test_cc_transcript_save_after_cd_uses_project_event_fallback(tmp_path, command):
+    from cairn_mem.setup import install_hook
+
+    project = tmp_path / "p"
+    (project / "src").mkdir(parents=True)
+    install_hook("claude-code", project)
+    transcript = tmp_path / "changed-directory.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    script = project / ".claude" / "hooks" / "cairn_stop.py"
+    payload = {
+        "session_id": "changed-directory",
+        "hook_event_name": "Stop",
+        "cwd": str(project),
+        "transcript_path": str(transcript),
+    }
+    started = _run_cc_hook(script, {**payload, "hook_event_name": "SessionStart"})
+    assert started.returncode == 0, started.stderr
+    _write_cc_tool_transcript(transcript, "Bash", {"command": command})
+
+    store = Store(str(project / ".cairn"))
+    try:
+        store.save(kind="fact", title="Other session", body="project save")
+    finally:
+        store.close()
+
+    result = _run_cc_hook(script, payload)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert not (project / ".cairn-nudge.log").exists()
 
 
 def test_cc_transcript_ignores_pre_session_start_history(tmp_path):
