@@ -15,9 +15,7 @@ def resolve_anchor(path: str, project_root) -> tuple[str, str]:
     if not file.is_file():
         raise FileNotFoundError(f"anchor not found: {path}")
     if file.stat().st_size > MAX_HASH_BYTES:
-        raise ValueError(
-            f"anchor too large (max {MAX_HASH_BYTES} bytes): {path}"
-        )
+        raise ValueError(f"anchor too large (max {MAX_HASH_BYTES} bytes): {path}")
     try:
         relative = file.resolve().relative_to(root.resolve()).as_posix()
     except ValueError as error:
@@ -26,8 +24,18 @@ def resolve_anchor(path: str, project_root) -> tuple[str, str]:
 
 
 def file_hash(path) -> str:
-    data = Path(path).read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha1(data).hexdigest()
+    digest = hashlib.sha1()
+    carry = b""
+    with Path(path).open("rb") as handle:
+        while chunk := handle.read(64 * 1024):
+            data = carry + chunk
+            carry = b"\r" if data.endswith(b"\r") else b""
+            if carry:
+                data = data[:-1]
+            digest.update(data.replace(b"\r\n", b"\n"))
+    if carry:
+        digest.update(carry)
+    return digest.hexdigest()
 
 
 def _cached_hash(path: Path, stat, cache) -> str:

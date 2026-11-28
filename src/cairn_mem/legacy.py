@@ -72,8 +72,20 @@ def import_legacy(db_path, dry_run=False) -> dict:
             project["sessions"] = Sessions(str(data_dir()))
         return project["sessions"]
 
-    personal = None if dry_run else Store(str(personal_dir()))
-    personal_sessions = None if dry_run else Sessions(str(personal_dir()))
+    personal = None
+    personal_sessions = None
+
+    def personal_store():
+        nonlocal personal
+        if personal is None:
+            personal = Store(str(personal_dir()))
+        return personal
+
+    def personal_sessions_store():
+        nonlocal personal_sessions
+        if personal_sessions is None:
+            personal_sessions = Sessions(str(personal_dir()))
+        return personal_sessions
 
     conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
@@ -92,7 +104,7 @@ def import_legacy(db_path, dry_run=False) -> dict:
     for row in rows:
         if row["type"] == "session_summary":
             if row["scope"] in ("global", "personal"):
-                target = personal_sessions
+                target = None if dry_run else personal_sessions_store()
             elif _belongs(row, project_root()):
                 target = None if dry_run else project_sessions()
             else:
@@ -120,7 +132,7 @@ def import_legacy(db_path, dry_run=False) -> dict:
             continue
 
         if row["scope"] in ("global", "personal"):
-            store = personal
+            store = None if dry_run else personal_store()
             topic = f"{row['project']}/{row['topic_key']}" if row["topic_key"] else None
         elif _belongs(row, project_root()):
             store = None if dry_run else project_store()
@@ -157,11 +169,17 @@ def import_legacy(db_path, dry_run=False) -> dict:
                     topic_key=topic,
                     id=mid,
                     ts=_ts(row["created_at"]),
+                    write_l0=False,
                 )
             except ValueError:
                 report["rejected"] += 1
                 continue
         report["memories"] += 1
+    project_used = project["store"]
+    if isinstance(project_used, Store):
+        project_used.write_l0()
+    if isinstance(personal, Store):
+        personal.write_l0()
     return report
 
 

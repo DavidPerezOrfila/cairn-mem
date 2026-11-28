@@ -12,6 +12,16 @@ def test_hash_ignores_crlf(tmp_path):
     assert anchor.file_hash(str(a)) == anchor.file_hash(str(b))
 
 
+def test_hash_streams_crlf_across_the_chunk_boundary(tmp_path):
+    import hashlib
+
+    data = b"a" * (64 * 1024 - 1) + b"\r\nb\r"
+    path = tmp_path / "big.txt"
+    path.write_bytes(data)
+    expected = hashlib.sha1(data.replace(b"\r\n", b"\n")).hexdigest()
+    assert anchor.file_hash(str(path)) == expected
+
+
 def test_large_anchor_is_stale_without_hashing(tmp_path, monkeypatch):
     big = tmp_path / "dump.csv"
     big.write_text("x" * 32, encoding="utf-8")
