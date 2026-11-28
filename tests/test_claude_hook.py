@@ -1,0 +1,529 @@
+"""Cobertura directa del hook de Claude Code instalado por setup."""
+
+import importlib.util
+import io
+import json
+
+import pytest
+
+from cairn_mem.setup import CC_HOOK_ASSET
+
+
+@pytest.fixture
+def hook(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("cairn_cc_hook", CC_HOOK_ASSET)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(
+        module, "__file__", str(tmp_path / ".claude" / "hooks" / "cairn_stop.py")
+    )
+    return module
+
+
+def _write_transcript(path, records):
+    path.write_text(
+        "".join(json.dumps(record) + "\n" for record in records),
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
+def _tool_records(name, tool_input, *, identifier="tool-1", is_error=False):
+    return [
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": identifier,
+                        "name": name,
+                        "input": tool_input,
+                    }
+                ]
+            },
+        },
+        {
+            "type": "user",
+            "message": {
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": identifier,
+                        "is_error": is_error,
+                    }
+                ]
+            },
+        },
+    ]
+
+
+def _run_main(hook, monkeypatch, capsys, payload):
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO(json.dumps(payload)))
+    hook.main()
+    return capsys.readouterr().out
+
+
+def test_saves_counts_only_valid_save_events(hook, tmp_path):
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text(
+        '\n{"op":"save"}\n[]\nnull\nnot-json\n{"op":"archive"}\n{"op":"save"}\n',
+        encoding="utf-8",
+    )
+    assert hook._saves(tmp_path) == 2
+    events.unlink()
+    assert hook._saves(tmp_path) == 0
+    events.mkdir()
+    assert hook._saves(tmp_path) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [("0\n", 0), (" 12 \n", 12), ("bad", None), ("-1", None)]
+)
+def test_read_count_accepts_only_non_negative_integers(hook, tmp_path, text, expected):
+    path = tmp_path / "count"
+    path.write_text(text, encoding="utf-8")
+    assert hook._read_count(path) == expected
+    assert hook._read_count(tmp_path / "missing") is None
+
+
+@pytest.mark.parametrize(
+    ("token", "expected"),
+    [
+        ("cairn", "cairn"),
+        ("CAIRN.EXE", "cairn.exe"),
+        ('"C:\\Program Files\\cairn.exe"', "cairn.exe"),
+        ("'/usr/local/bin/cairn-mem'", "cairn-mem"),
+    ],
+)
+def test_command_name_normalizes_shell_spellings(hook, token, expected):
+    assert hook._command_name(token) == expected
+
+
+@pytest.mark.parametrize(
+    ("tokens", "expected"),
+    [
+        ([], False),
+        (["cairn", "save"], True),
+        (["cairn-mem.exe", "save", "--kind", "fact"], True),
+        (["uv", "run", "--quiet", "cairn", "save"], True),
+        (["pipx", "run", "cairn-mem.exe", "save"], True),
+        (["uv", "run", "--quiet"], False),
+        (["uv"], False),
+        (["echo", "cairn", "save"], False),
+        (["cairn", "search"], False),
+        (["cairn", "save", "--personal"], False),
+    ],
+)
+def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
+    assert hook._save_segment(tokens) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("cairn save --kind fact", True),
+        ("echo ready && cairn save", True),
+        ("cairn search; cairn save", True),
+        ("uv run --quiet cairn save", True),
+        ("echo cairn save", False),
+        ("cairn save --personal", False),
+        ('cairn save "unterminated', False),
+    ],
+)
+def test_bash_save_parses_segments_without_executing_them(hook, command, expected):
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("name", "tool_input", "expected"),
+    [
+        ("mcp__cairn__save", {}, True),
+        ("mcp__cairn__save", {"scope": "personal"}, False),
+        ("mcp__cairn__save", [], None),
+        ("Bash", {"command": "cairn save"}, True),
+        ("Bash", {"command": "cairn save --personal"}, False),
+        ("Bash", {"command": 7}, None),
+        ("Bash", [], None),
+        ("Read", {}, False),
+    ],
+)
+def test_project_tool_save_classifies_mcp_and_bash(hook, name, tool_input, expected):
+    assert hook._project_tool_save(name, tool_input) is expected
+
+
+@pytest.mark.parametrize(
+    ("name", "tool_input", "is_error", "expected"),
+    [
+        ("mcp__cairn__save", {}, False, True),
+        ("Bash", {"command": "cairn save"}, False, True),
+        ("mcp__cairn__save", {}, True, False),
+        ("mcp__cairn__save", {"scope": "personal"}, False, False),
+        ("Bash", {"command": "cairn save --personal"}, False, False),
+        ("Read", {}, False, False),
+        ("mcp__cairn__save", [], False, None),
+        ("Bash", {"command": 7}, False, None),
+    ],
+)
+def test_transcript_save_requires_a_successful_project_result(
+    hook, tmp_path, name, tool_input, is_error, expected
+):
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(transcript, _tool_records(name, tool_input, is_error=is_error))
+    assert hook._transcript_save(str(transcript)) is expected
+
+
+def test_transcript_save_ignores_malformed_and_unrelated_records(hook, tmp_path):
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(
+        "not-json\n[]\nnull\n"
+        '{"type":"system","message":{"content":[]}}\n'
+        '{"type":"assistant","message":null}\n'
+        '{"type":"assistant","message":{"content":"text"}}\n'
+        '{"type":"assistant","message":{"content":[1,{"type":"text"}]}}\n',
+        encoding="utf-8",
+    )
+    assert hook._transcript_save(str(transcript)) is False
+
+
+@pytest.mark.parametrize(
+    "records",
+    [
+        [{"type": "assistant", "message": {"content": [{"type": "tool_use"}]}}],
+        [
+            {
+                "type": "user",
+                "message": {"content": [{"type": "tool_result"}]},
+            }
+        ],
+        [
+            {
+                "type": "user",
+                "message": {
+                    "content": [{"type": "tool_result", "tool_use_id": "unknown"}]
+                },
+            }
+        ],
+    ],
+)
+def test_transcript_save_marks_malformed_tool_results_uncertain(
+    hook, tmp_path, records
+):
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(transcript, records)
+    assert hook._transcript_save(str(transcript)) is None
+
+
+def test_transcript_save_honors_offsets_and_unreadable_paths(hook, tmp_path):
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(transcript, _tool_records("mcp__cairn__save", {}))
+    offset = transcript.stat().st_size
+    assert hook._transcript_save(str(transcript), offset) is False
+    assert hook._transcript_save(str(transcript), offset + 1) is None
+    assert hook._transcript_save(str(transcript), -1) is None
+    assert hook._transcript_save(str(tmp_path / "missing")) is None
+    assert hook._transcript_save("") is None
+    assert hook._transcript_save(None) is None
+
+    with transcript.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write(
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "message": {
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "id": "new",
+                                "name": "mcp__cairn__save",
+                                "input": {},
+                            }
+                        ]
+                    },
+                }
+            )
+            + "\n"
+        )
+        handle.write(
+            json.dumps(
+                {
+                    "type": "user",
+                    "message": {
+                        "content": [{"type": "tool_result", "tool_use_id": "new"}]
+                    },
+                }
+            )
+            + "\n"
+        )
+    assert hook._transcript_save(str(transcript), offset) is True
+
+
+def test_session_transcript_save_rejects_missing_or_invalid_offsets(hook, tmp_path):
+    state = tmp_path / ".cairn-nudge"
+    state.mkdir()
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(transcript, _tool_records("mcp__cairn__save", {}))
+    assert hook._session_transcript_save(state, "s", str(transcript)) is None
+    (state / "s.offset").write_text("bad\n", encoding="utf-8")
+    assert hook._session_transcript_save(state, "s", str(transcript)) is None
+    (state / "s.offset").write_text("-1\n", encoding="utf-8")
+    assert hook._session_transcript_save(state, "s", str(transcript)) is None
+    (state / "s.offset").write_text("0\n", encoding="utf-8")
+    assert hook._session_transcript_save(state, "s", str(transcript)) is True
+
+
+def test_session_transcript_save_rejects_a_symlink_offset(hook, tmp_path, monkeypatch):
+    state = tmp_path / ".cairn-nudge"
+    state.mkdir()
+    offset = state / "s.offset"
+    monkeypatch.setattr(hook.Path, "is_symlink", lambda path: path == offset)
+    assert hook._session_transcript_save(state, "s", "unused") is None
+    assert not offset.exists()
+
+
+def test_transcript_size_handles_missing_and_non_string_paths(hook, tmp_path):
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    assert hook._transcript_size(str(transcript)) == 0
+    assert hook._transcript_size(str(tmp_path / "missing")) is None
+    assert hook._transcript_size(None) is None
+
+
+def test_start_session_preserves_baseline_and_updates_offset(hook, tmp_path):
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text('{"op":"save"}\n', encoding="utf-8")
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    state = tmp_path / ".cairn-nudge"
+
+    hook._start_session(tmp_path, state, "s", str(transcript), "startup")
+    assert (state / "s.baseline").read_text(encoding="utf-8") == "1\n"
+    assert (state / "s.offset").read_text(encoding="utf-8") == "0\n"
+
+    transcript.write_text("new history\n", encoding="utf-8")
+    hook._start_session(tmp_path, state, "s", str(transcript), "resume")
+    assert (state / "s.baseline").read_text(encoding="utf-8") == "1\n"
+    assert (state / "s.offset").read_text(
+        encoding="utf-8"
+    ) == f"{transcript.stat().st_size}\n"
+
+    hook._start_session(tmp_path, state, "s", str(transcript), "compact")
+    assert (state / "s.offset").read_text(
+        encoding="utf-8"
+    ) == f"{transcript.stat().st_size}\n"
+    hook._start_session(tmp_path, state, "s", None, "resume")
+    assert not (state / "s.offset").exists()
+
+
+@pytest.mark.parametrize("target", ["state", "baseline", "offset"])
+def test_start_session_refuses_symlink_state(hook, tmp_path, monkeypatch, target):
+    state = tmp_path / ".cairn-nudge"
+    if target != "state":
+        state.mkdir()
+    link = state if target == "state" else state / f"s.{target}"
+    monkeypatch.setattr(hook.Path, "is_symlink", lambda path: path == link)
+    hook._start_session(tmp_path, state, "s", None, "startup")
+    assert not link.exists()
+
+
+def test_append_log_appends_and_ignores_write_failures(hook, tmp_path):
+    log = tmp_path / ".cairn-nudge.log"
+    hook._append_log(log, "one")
+    hook._append_log(log, "two")
+    assert log.read_text(encoding="utf-8") == "one\ntwo\n"
+    log.unlink()
+    log.mkdir()
+    hook._append_log(log, "ignored")
+    assert log.is_dir()
+
+
+def test_append_log_refuses_symlinks(hook, tmp_path, monkeypatch):
+    log = tmp_path / ".cairn-nudge.log"
+    log.write_text("outside\n", encoding="utf-8")
+    monkeypatch.setattr(hook.Path, "is_symlink", lambda path: path == log)
+    hook._append_log(log, "ignored")
+    assert log.read_text(encoding="utf-8") == "outside\n"
+
+
+def test_main_ignores_invalid_json_payloads(hook, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(hook.sys, "stdin", io.StringIO("{"))
+    hook.main()
+    assert capsys.readouterr().out == ""
+    assert not (tmp_path / ".cairn-nudge").exists()
+
+
+@pytest.mark.parametrize("payload", [[], None, "text", 7, True])
+def test_main_ignores_non_object_payloads(hook, monkeypatch, capsys, tmp_path, payload):
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert not (tmp_path / ".cairn-nudge").exists()
+
+
+@pytest.mark.parametrize("session", ["", "../escape", "x" * 201, None, 7])
+def test_main_rejects_invalid_session_ids(hook, monkeypatch, capsys, tmp_path, session):
+    payload = {"session_id": session, "hook_event_name": "Stop"}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert not (tmp_path / ".cairn-nudge").exists()
+
+
+def test_main_session_start_records_baseline_and_offset(
+    hook, monkeypatch, capsys, tmp_path
+):
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    payload = {
+        "session_id": "s",
+        "hook_event_name": "SessionStart",
+        "transcript_path": str(transcript),
+    }
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    state = tmp_path / ".cairn-nudge"
+    assert (state / "s.baseline").read_text(encoding="utf-8") == "0\n"
+    assert (state / "s.offset").read_text(encoding="utf-8") == "0\n"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"session_id": "s", "hook_event_name": "Other"},
+        {"session_id": "s", "hook_event_name": "Stop", "stop_hook_active": True},
+    ],
+)
+def test_main_ignores_other_events_and_hook_continuations(
+    hook, monkeypatch, capsys, tmp_path, payload
+):
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert not (tmp_path / ".cairn-nudge").exists()
+
+
+def test_main_nudges_once_and_logs_the_session(hook, monkeypatch, capsys, tmp_path):
+    payload = {"session_id": "s", "hook_event_name": "Stop"}
+    first = _run_main(hook, monkeypatch, capsys, payload)
+    assert json.loads(first) == {"decision": "block", "reason": hook.NUDGE}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert (tmp_path / ".cairn-nudge.log").read_text(encoding="utf-8") == "s\n"
+
+
+def test_main_does_not_nudge_after_a_new_project_save(
+    hook, monkeypatch, capsys, tmp_path
+):
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text('{"op":"save"}\n', encoding="utf-8")
+    payload = {"session_id": "s", "hook_event_name": "Stop"}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert not (tmp_path / ".cairn-nudge.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "tool_input", "is_error"),
+    [
+        ("mcp__cairn__save", {"scope": "personal"}, False),
+        ("Bash", {"command": "cairn save --personal"}, False),
+        ("mcp__cairn__save", {}, True),
+    ],
+)
+def test_main_nudges_when_project_save_is_personal_failed_or_unattributed(
+    hook, monkeypatch, capsys, tmp_path, name, tool_input, is_error
+):
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text('{"op":"save"}\n', encoding="utf-8")
+    transcript = tmp_path / "transcript.jsonl"
+    _write_transcript(transcript, _tool_records(name, tool_input, is_error=is_error))
+    state = tmp_path / ".cairn-nudge"
+    state.mkdir()
+    (state / "s.baseline").write_text("0\n", encoding="utf-8")
+    (state / "s.offset").write_text("0\n", encoding="utf-8")
+    payload = {
+        "session_id": "s",
+        "hook_event_name": "Stop",
+        "transcript_path": str(transcript),
+    }
+    assert (
+        json.loads(_run_main(hook, monkeypatch, capsys, payload))["decision"] == "block"
+    )
+
+
+def test_main_attributes_overlapping_saves_to_their_session(
+    hook, monkeypatch, capsys, tmp_path
+):
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text("", encoding="utf-8")
+    for session in ("a", "b"):
+        payload = {
+            "session_id": session,
+            "hook_event_name": "SessionStart",
+            "transcript_path": str(transcript),
+        }
+        assert _run_main(hook, monkeypatch, capsys, payload) == ""
+
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text('{"op":"save"}\n', encoding="utf-8")
+    _write_transcript(transcript, _tool_records("mcp__cairn__save", {}))
+    saved = {
+        "session_id": "a",
+        "hook_event_name": "Stop",
+        "transcript_path": str(transcript),
+    }
+    assert _run_main(hook, monkeypatch, capsys, saved) == ""
+
+    other = tmp_path / "other.jsonl"
+    _write_transcript(other, _tool_records("Read", {}))
+    nudged = {
+        "session_id": "b",
+        "hook_event_name": "Stop",
+        "transcript_path": str(other),
+    }
+    assert (
+        json.loads(_run_main(hook, monkeypatch, capsys, nudged))["decision"] == "block"
+    )
+    assert (tmp_path / ".cairn-nudge.log").read_text(encoding="utf-8") == "b\n"
+
+
+def test_main_uses_global_baseline_for_an_underway_session(
+    hook, monkeypatch, capsys, tmp_path
+):
+    state = tmp_path / ".cairn-nudge"
+    state.mkdir()
+    (state / "baseline").write_text("1\n", encoding="utf-8")
+    events = tmp_path / ".cairn" / "events.jsonl"
+    events.parent.mkdir()
+    events.write_text('{"op":"save"}\n{"op":"save"}\n', encoding="utf-8")
+    payload = {"session_id": "s", "hook_event_name": "Stop"}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+
+    events.write_text('{"op":"archive"}\n', encoding="utf-8")
+    (state / "baseline").write_text("bad\n", encoding="utf-8")
+    payload["session_id"] = "other"
+    assert (
+        json.loads(_run_main(hook, monkeypatch, capsys, payload))["decision"] == "block"
+    )
+
+
+@pytest.mark.parametrize("target", ["state", "marker", "baseline", "global"])
+def test_main_refuses_symlink_state(hook, monkeypatch, capsys, tmp_path, target):
+    state = tmp_path / ".cairn-nudge"
+    if target != "state":
+        state.mkdir()
+    link = {
+        "state": state,
+        "marker": state / "s.seen",
+        "baseline": state / "s.baseline",
+        "global": state / "baseline",
+    }[target]
+    monkeypatch.setattr(hook.Path, "is_symlink", lambda path: path == link)
+    payload = {"session_id": "s", "hook_event_name": "Stop"}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""
+    assert not link.exists()
+    assert not (tmp_path / ".cairn-nudge.log").exists()
+
+
+def test_main_returns_without_nudging_when_state_cannot_be_created(
+    hook, monkeypatch, capsys, tmp_path
+):
+    (tmp_path / ".cairn-nudge").write_text("not a directory\n", encoding="utf-8")
+    payload = {"session_id": "s", "hook_event_name": "Stop"}
+    assert _run_main(hook, monkeypatch, capsys, payload) == ""

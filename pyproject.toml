@@ -45,3 +45,6 @@ cairn_mem = ["assets/stop/*.ts", "assets/stop/*.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.report]
+fail_under = 80
