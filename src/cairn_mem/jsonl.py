@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 if sys.platform == "win32":
@@ -46,42 +47,55 @@ def _open_lock(path: Path) -> int:
     return os.open(path.with_name(path.name + ".lock"), flags, 0o644)
 
 
+@contextmanager
+def append_lock(path: Path):
+    """Toma el lock de hilos y el de procesos para una sección crítica."""
+    with _LOCK:
+        lock_fd = _open_lock(path)
+        try:
+            _lock(lock_fd)
+            yield
+        finally:
+            _unlock(lock_fd)
+            os.close(lock_fd)
+
+
 def append_jsonl(
-    path: Path, event: dict
+    path: Path, event: dict, *, locked: bool = False
 ) -> tuple[int, int, tuple[str, str], tuple[str, str]]:
     """Repara una cola rasgada, añade `event` y devuelve
     (offset de escritura, bytes escritos, huella previa, huella posterior)."""
     line = json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n"
     data = line.encode("utf-8")
+    if locked:
+        return _append_locked(path, data)
+    with append_lock(path):
+        return _append_locked(path, data)
+
+
+def _append_locked(
+    path: Path, data: bytes
+) -> tuple[int, int, tuple[str, str], tuple[str, str]]:
     flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0)
-    with _LOCK:
-        lock_fd = _open_lock(path)
+    fd = os.open(path, flags, 0o644)
+    try:
+        stat = os.fstat(fd)
+        before = (str(stat.st_size), str(stat.st_mtime_ns))
+        start = _repair_tail(fd, stat.st_size)
         try:
-            _lock(lock_fd)
-            try:
-                fd = os.open(path, flags, 0o644)
-                try:
-                    stat = os.fstat(fd)
-                    before = (str(stat.st_size), str(stat.st_mtime_ns))
-                    start = _repair_tail(fd, stat.st_size)
-                    try:
-                        written = os.write(fd, data)
-                    except OSError:
-                        # Disco lleno: el write puede fallar a medias.
-                        os.ftruncate(fd, start)
-                        raise
-                    if written != len(data):
-                        # Un solo escritor por proyecto (diseño): el truncado no pisa
-                        # líneas ajenas. Deshace la línea a medias.
-                        os.ftruncate(fd, start)
-                        raise OSError(f"incomplete write: {written}/{len(data)} bytes")
-                finally:
-                    os.close(fd)
-            finally:
-                _unlock(lock_fd)
-        finally:
-            os.close(lock_fd)
-        stat = path.stat()
+            written = os.write(fd, data)
+        except OSError:
+            # Disco lleno: el write puede fallar a medias.
+            os.ftruncate(fd, start)
+            raise
+        if written != len(data):
+            # Un solo escritor por proyecto (diseño): el truncado no pisa
+            # líneas ajenas. Deshace la línea a medias.
+            os.ftruncate(fd, start)
+            raise OSError(f"incomplete write: {written}/{len(data)} bytes")
+    finally:
+        os.close(fd)
+    stat = path.stat()
     return start, len(data), before, (str(stat.st_size), str(stat.st_mtime_ns))
 
 
