@@ -447,3 +447,27 @@ la única paráfrasis que fallaba) y `m09` ("Vistas Oracle en mayusculas") →
 `bench/retrieval.jsonl` (37 consultas, 52 memorias) sigue en overall Hit@3 0.97,
 R@5 1.00, MRR 0.96, igual que el baseline. `tests/test_s22.py` fija el gate de
 paráfrasis en CI y `tests/test_golden.py` sigue midiendo el golden set.
+
+## Cobertura del test suite (2026-11-28)
+
+Primera medición de cobertura real. `python -m pytest --cov=src --cov-report=term-missing -q`
+con `pytest-cov` en las dev extras (Windows 11, Python 3.14.10):
+
+| Métrica | Valor |
+|---|---|
+| Sentencias / perdidas | 2.244 / 310 |
+| Cobertura total | **86 %** |
+| Tests | 535 passed, 11 skipped, 4 xfailed |
+
+Módulos por debajo del total:
+
+| Módulo | Cobertura | Líneas sin cubrir |
+|---|---|---|
+| `assets/stop/claude_code.py` | 10 % | el hook `Stop` completo (205/228): los tests lo ejecutan en un subproceso, pero pytest-cov no recoge esa cobertura |
+| `doctor.py` | 87 % | ramas de error y warnings puntuales (20/153) |
+| `mcp.py` | 91 % | errores de protocolo y ramas de fallo (20/229) |
+| `jsonl.py`, `paths.py`, `export.py` | 93-94 % | ramas POSIX/symlink y rutas de repair |
+
+El resto está en 95-100 % (`store.py` 97 %, `cli.py` 95 %, `render.py` e `i18n.py` 100 %).
+El umbral 80 % no se implementa todavía. La cobertura total ya lo supera; el paso
+pendiente es fijarlo en CI sin excluir el hook ni reducir los tests existentes.

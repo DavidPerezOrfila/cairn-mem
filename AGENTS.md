@@ -3,7 +3,7 @@
 ## State and scope
 
 - **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
-  through S29 is implemented; Bash save-attribution hardening and coverage measurement remain
+  through S29 is implemented; Bash save-attribution hardening and the 80 % coverage gate remain
   open. The changelog, the open items and the conditions that reopen them live in `PLAN.md`
   §4, §4.1 and §5; this file carries the current contract only, never a restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
@@ -39,6 +39,7 @@
 pip install -e ".[dev]"                            # required; without it pytest fails with ModuleNotFoundError
 pytest -q
 pytest tests/test_store.py::test_save_and_get -q   # one test
+python -m pytest --cov=src --cov-report=term-missing -q
 ruff check src tests bench
 mypy src                                            # tipos; CI falla con cualquier error
 python bench/bench_mcp.py --reps 20                 # MCP tool-call latency (10k)
@@ -68,8 +69,8 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
 - CI lives in `.github/workflows/ci.yml`: ubuntu/macos/windows × Python 3.10 and 3.14
   (tests, ruff and mypy). There is no ruff config and no pre-commit, so also verify locally
   (pytest, ruff, mypy and the criteria in `PLAN.md`).
-- Python 3.10+, **standard library only** in the core. `dev` only adds pytest, ruff and
-  mypy.
+- Python 3.10+, **standard library only** in the core. `dev` only adds pytest, pytest-cov,
+  ruff and mypy.
 
 ## Architecture
 

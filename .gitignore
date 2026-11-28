@@ -6,6 +6,7 @@ dist/
 __pycache__/
 *.pyc
 .pytest_cache/
+.coverage
 *.egg-info/
 .cairn/cairn.db
 .cairn/cairn.db-*
