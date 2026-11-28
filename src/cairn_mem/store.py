@@ -31,6 +31,7 @@ PIN_BUDGET = 800
 # S20: el dedupe solo bloquea la copia casi literal; el aviso no bloquea.
 DUP_THRESHOLD = 0.9
 ID_PATTERN = re.compile(r"[0-9a-f]{12}")
+BM25_EXPR = "bm25(mem_fts, 5.0, 1.0, 0.5, 3.0, 3.0, 2.0)"
 
 # S20: el valor debe tener pinta de secreto, no solo el nombre. Placeholders y
 # null pasan; la prosa ("rotar cada 90 días") no lleva dígito pegado al nombre.
@@ -282,7 +283,9 @@ def _has_controls(text: str, allowed: str = "") -> bool:
     """Caracteres que `cairn get` imprimiría tal cual: saltos de línea que
     forjan líneas y escapes de terminal."""
     return any(
-        ord(char) < 32 or ord(char) == 127 for char in text if char not in allowed
+        ord(char) < 32 or 127 <= ord(char) <= 159 or char in ("\u2028", "\u2029")
+        for char in text
+        if char not in allowed
     )
 
 
@@ -391,9 +394,7 @@ def parse_event(line: str, number: int) -> dict:
             raise ValueError(f"{where}: invalid {key}")
     anchor = event.get("anchor_path")
     if anchor is not None and _escapes_root(anchor):
-        raise ValueError(
-            f"{where}: invalid anchor_path (must be project-relative)"
-        )
+        raise ValueError(f"{where}: invalid anchor_path (must be project-relative)")
     if event.get("pinned") is not None and (
         type(event["pinned"]) is not int or event["pinned"] not in (0, 1)
     ):
@@ -585,6 +586,8 @@ class Store:
         return mid
 
     def archive(self, id: str) -> None:
+        if ID_PATTERN.fullmatch(id) is None:
+            raise ValueError("id must be 12 lowercase hex characters")
         # El archive debe ordenarse después del save al reconstruir: un save con
         # `ts` futuro (importado) quedaría activo si el archive llevara su ts normal.
         memory = self.get(id)
@@ -618,7 +621,7 @@ class Store:
             "SELECT m.id, m.kind, m.title, m.body FROM mem_fts "
             "JOIN mem m ON m.rowid = mem_fts.rowid "
             "WHERE mem_fts MATCH ? AND m.status = 'active' "
-            "ORDER BY bm25(mem_fts, 5.0, 1.0, 0.5, 3.0, 3.0, 2.0) LIMIT 10",
+            f"ORDER BY {BM25_EXPR} LIMIT 10",
             (self._match(terms, "OR"),),
         ).fetchall()
         found = []
@@ -1083,7 +1086,7 @@ class Store:
             "snippet(mem_fts, 1, '', '', '…', 12) AS snippet "
             "FROM mem_fts JOIN mem m ON m.rowid = mem_fts.rowid "
             f"WHERE {' AND '.join(where)} "
-            "ORDER BY bm25(mem_fts, 5.0, 1.0, 0.5, 3.0, 3.0, 2.0), m.rowid"
+            f"ORDER BY {BM25_EXPR}, m.rowid"
         )
         if limit is not None:
             sql += " LIMIT ?"

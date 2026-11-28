@@ -154,6 +154,28 @@ def test_get_personal_without_project_init(in_tmp):
     assert [(row["id"], row["scope"]) for row in found] == [(memory_id, "personal")]
 
 
+def test_get_honors_an_explicit_scope(in_tmp):
+    server = Server()
+    project = text(call(server, "save", kind="fact", title="Project", body="x"))
+    personal = text(
+        call(server, "save", kind="fact", title="Personal", body="x", scope="personal")
+    )
+    assert (
+        json.loads(text(call(server, "get", id=project, scope="project")))["title"]
+        == "Project"
+    )
+    assert (
+        json.loads(text(call(server, "get", id=personal, scope="personal")))["title"]
+        == "Personal"
+    )
+    assert (
+        call(server, "get", id=personal, scope="project")["result"]["isError"] is True
+    )
+    assert (
+        call(server, "get", id=project, scope="personal")["result"]["isError"] is True
+    )
+
+
 def test_notification_has_no_response():
     server = Server()
     assert (

@@ -60,26 +60,55 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "kind": {"type": "string", "enum": list(KINDS),
-                         "description": "convention, decision, gotcha or fact."},
-                "title": {"type": "string", "maxLength": 200,
-                          "description": "Short label, no control characters."},
-                "body": {"type": "string", "maxLength": 500,
-                         "description": "The change or convention; one memory."},
-                "why": {"type": "string", "maxLength": 2000,
-                        "description": "The reason, ideally the user's own words."},
-                "topic": {"type": "string", "maxLength": 100,
-                          "description": "Stable key; a save with the same topic supersedes it."},
-                "source": {"type": "string", "maxLength": 100,
-                           "description": "Provenance: agent, model or session."},
-                "keywords": {"type": "string", "maxLength": 200,
-                             "description": "Synonyms for search, never rendered in the L0."},
-                "anchor": {"type": "string", "maxLength": 500,
-                           "description": "POSIX path relative to the project root."},
-                "id": {"type": "string",
-                       "description": "Existing 12-hex id, to update in place."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the current project."},
+                "kind": {
+                    "type": "string",
+                    "enum": list(KINDS),
+                    "description": "convention, decision, gotcha or fact.",
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Short label, no control characters.",
+                },
+                "body": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "The change or convention; one memory.",
+                },
+                "why": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "The reason, ideally the user's own words.",
+                },
+                "topic": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Stable key; a save with the same topic supersedes it.",
+                },
+                "source": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Provenance: agent, model or session.",
+                },
+                "keywords": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "Synonyms for search, never rendered in the L0.",
+                },
+                "anchor": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "POSIX path relative to the project root.",
+                },
+                "id": {
+                    "type": "string",
+                    "description": "Existing 12-hex id, to update in place.",
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the current project.",
+                },
             },
             "required": ["kind", "title", "body"],
             "additionalProperties": False,
@@ -98,17 +127,35 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "description": "Free text; operators are stripped."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 20,
-                          "description": "Rows returned; default 10."},
-                "kind": {"type": "string", "enum": list(KINDS),
-                         "description": "Restrict to one kind."},
-                "topic": {"type": "string", "maxLength": 100,
-                          "description": "Exact topic_key match."},
-                "stale": {"type": "boolean",
-                          "description": "Only rows whose anchor file changed or is unreadable."},
-                "scope": {"type": "string", "enum": list(SCOPES),
-                          "description": "project, personal or both; default both."},
+                "query": {
+                    "type": "string",
+                    "description": "Free text; operators are stripped.",
+                },
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20,
+                    "description": "Rows returned; default 10.",
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": list(KINDS),
+                    "description": "Restrict to one kind.",
+                },
+                "topic": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "Exact topic_key match.",
+                },
+                "stale": {
+                    "type": "boolean",
+                    "description": "Only rows whose anchor file changed or is unreadable.",
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": list(SCOPES),
+                    "description": "project, personal or both; default both.",
+                },
             },
             "required": ["query"],
             "additionalProperties": False,
@@ -125,10 +172,12 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "id": {"type": "string",
-                       "description": "12 lowercase hex characters."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the project, falls back to personal."},
+                "id": {"type": "string", "description": "12 lowercase hex characters."},
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the project, falls back to personal.",
+                },
             },
             "required": ["id"],
             "additionalProperties": False,
@@ -155,10 +204,15 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "summary": {"type": "string",
-                            "description": "Done and pending; up to 20k characters."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the current project."},
+                "summary": {
+                    "type": "string",
+                    "description": "Done and pending; up to 20k characters.",
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the current project.",
+                },
             },
             "required": ["summary"],
             "additionalProperties": False,
@@ -175,10 +229,15 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "id": {"type": "string",
-                       "description": "12 lowercase hex characters, from search."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the project, falls back to personal."},
+                "id": {
+                    "type": "string",
+                    "description": "12 lowercase hex characters, from search.",
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the project, falls back to personal.",
+                },
             },
             "required": ["id"],
             "additionalProperties": False,
@@ -194,10 +253,17 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "limit": {"type": "integer", "minimum": 1, "maximum": 50,
-                          "description": "Rows returned; default 10."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the current project."},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "description": "Rows returned; default 10.",
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the current project.",
+                },
             },
             "additionalProperties": False,
         },
@@ -214,8 +280,11 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "id": {"type": "string", "description": "12 lowercase hex characters."},
-                "scope": {"type": "string", "enum": ["project", "personal"],
-                          "description": "Defaults to the current project."},
+                "scope": {
+                    "type": "string",
+                    "enum": ["project", "personal"],
+                    "description": "Defaults to the current project.",
+                },
             },
             "required": ["id"],
             "additionalProperties": False,
@@ -420,12 +489,18 @@ def _get(server, args):
     memory_id = args.get("id")
     if not isinstance(memory_id, str) or not memory_id:
         raise ValueError("missing argument: id")
-    try:
-        memory = server.store().get(memory_id)
-    except FileNotFoundError:
-        memory = None
-    if memory is None and personal_dir().exists():
-        memory = server.personal().get(memory_id)
+    scope = args.get("scope")
+    if scope is not None:
+        scope = _scope(args)
+    if scope == "personal":
+        memory = server.personal().get(memory_id) if personal_dir().exists() else None
+    else:
+        try:
+            memory = server.store().get(memory_id)
+        except FileNotFoundError:
+            memory = None
+        if memory is None and scope is None and personal_dir().exists():
+            memory = server.personal().get(memory_id)
     if memory is None:
         raise ValueError(f"memory {memory_id} does not exist")
     return json.dumps(memory, ensure_ascii=False)
