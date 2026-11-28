@@ -15,6 +15,7 @@ from cairn_mem.paths import (
     data_dir,
     ignore_sessions,
     personal_dir,
+    write_if_changed,
 )
 from cairn_mem.sessions import Sessions
 from cairn_mem.setup import HARNESSES, setup
@@ -79,7 +80,7 @@ def _write_gitignore(root: Path, share: bool) -> None:
     lines = [*kept, *GITIGNORE_ENTRIES]
     if not share:
         lines.append("events.jsonl")
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    write_if_changed(path, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def _cmd_init(ns) -> int:

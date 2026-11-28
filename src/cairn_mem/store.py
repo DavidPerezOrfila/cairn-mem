@@ -12,7 +12,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from cairn_mem.anchor import is_stale
-from cairn_mem.jsonl import _LOCK, _lock, _open_lock, _unlock, append_jsonl
+from cairn_mem.jsonl import _LOCK, _lock, _open_lock, _unlock, append_jsonl, append_lock
 from cairn_mem.render import KIND_PRIORITY, MAX_TOPIC, _line, render_l0
 
 SCHEMA_VERSION = 6
@@ -542,14 +542,6 @@ class Store:
         # S20: copia casi literal -> error; el resto, aviso en la salida del CLI.
         # Un `id` existente es una actualización (pin, import idempotente) y un
         # `topic_key` es la vía prevista para reemplazar: ni uno ni otro se filtran.
-        existing = self.get(mid) if id else None
-        if topic_key is None and not existing:
-            for row in self.similar(title, body):
-                if row["overlap"] >= DUP_THRESHOLD:
-                    raise ValueError(
-                        f"near-duplicate of {row['id']} ({row['title']}); "
-                        "use --topic to replace it"
-                    )
         event = {
             "op": "save",
             "id": mid,
@@ -558,22 +550,33 @@ class Store:
             "title": title,
             "body": body,
         }
-        # Una actualización no desmonta un pin: `_apply` hace upsert y sin el campo
-        # lo dejaría en 0.
-        if existing and existing["pinned"]:
-            event["pinned"] = 1
-        for key, value in (
-            ("topic_key", topic_key),
-            ("keywords", keywords),
-            ("why", why),
-            ("source", source),
-            ("anchor_path", anchor_path),
-            ("anchor_hash", anchor_hash),
-        ):
-            if value is not None:
-                event[key] = value
-        self._sync()  # aplica primero la cola ajena: evita el rebuild completo
-        fingerprint, unseen = self._append(event)
+        # El lock cubre comprobar duplicados y escribir: dos procesos no pueden
+        # pasar el chequeo antes de que ninguno haya añadido su evento.
+        with append_lock(self.events):
+            self._sync()  # aplica primero la cola ajena: evita el rebuild completo
+            existing = self.get(mid) if id else None
+            if topic_key is None and not existing:
+                for row in self.similar(title, body):
+                    if row["overlap"] >= DUP_THRESHOLD:
+                        raise ValueError(
+                            f"near-duplicate of {row['id']} ({row['title']}); "
+                            "use --topic to replace it"
+                        )
+            # Una actualización no desmonta un pin: `_apply` hace upsert y sin el
+            # campo lo dejaría en 0.
+            if existing and existing["pinned"]:
+                event["pinned"] = 1
+            for key, value in (
+                ("topic_key", topic_key),
+                ("keywords", keywords),
+                ("why", why),
+                ("source", source),
+                ("anchor_path", anchor_path),
+                ("anchor_hash", anchor_hash),
+            ):
+                if value is not None:
+                    event[key] = value
+            fingerprint, unseen = self._append(event, locked=True)
         if unseen:
             self.rebuild()  # llegaron eventos externos: reaplica todo
         else:
@@ -729,35 +732,38 @@ class Store:
         return [dict(row) for row in rows]
 
     def _set_pin(self, id: str, pinned: int) -> None:
-        memory = self.get(id)
-        if memory is None:
-            raise ValueError(f"memory {id} does not exist")
-        if pinned and memory["status"] != "active":
-            raise ValueError("only an active memory can be pinned")
-        if pinned and not memory["pinned"]:
-            self._check_pin_budget(memory)
-        # Campo del evento `save` y no un `op` nuevo: una versión anterior del CLI
-        # lo ignora, así que un repo con --share sigue abriéndose.
-        event = {
-            "op": "save",
-            "id": id,
-            "ts": time.time_ns(),
-            "kind": memory["kind"],
-            "title": memory["title"],
-            "body": memory["body"],
-            "pinned": pinned,
-        }
-        for key in (
-            "topic_key",
-            "keywords",
-            "why",
-            "source",
-            "anchor_path",
-            "anchor_hash",
-        ):
-            if memory.get(key):
-                event[key] = memory[key]
-        fingerprint, unseen = self._append(event)
+        # Mismo lock que save: el tope de pines no puede evaluarse dos veces
+        # contra el mismo estado y aceptar un sexto pin.
+        with append_lock(self.events):
+            memory = self.get(id)
+            if memory is None:
+                raise ValueError(f"memory {id} does not exist")
+            if pinned and memory["status"] != "active":
+                raise ValueError("only an active memory can be pinned")
+            if pinned and not memory["pinned"]:
+                self._check_pin_budget(memory)
+            # Campo del evento `save` y no un `op` nuevo: una versión anterior del
+            # CLI lo ignora, así que un repo con --share sigue abriéndose.
+            event = {
+                "op": "save",
+                "id": id,
+                "ts": time.time_ns(),
+                "kind": memory["kind"],
+                "title": memory["title"],
+                "body": memory["body"],
+                "pinned": pinned,
+            }
+            for key in (
+                "topic_key",
+                "keywords",
+                "why",
+                "source",
+                "anchor_path",
+                "anchor_hash",
+            ):
+                if memory.get(key):
+                    event[key] = memory[key]
+            fingerprint, unseen = self._append(event, locked=True)
         if unseen:
             self.rebuild()
             return
@@ -1034,9 +1040,13 @@ class Store:
         if not self._remember_fingerprint(fingerprint, offset + consumed):
             self.rebuild()  # otro proceso cambió el fichero durante el catch-up
 
-    def _append(self, event: dict) -> tuple[tuple[str, str], bool]:
+    def _append(
+        self, event: dict, *, locked: bool = False
+    ) -> tuple[tuple[str, str], bool]:
         stored = self._stored_fingerprint()
-        start, written, before, fingerprint = append_jsonl(self.events, event)
+        start, written, before, fingerprint = append_jsonl(
+            self.events, event, locked=locked
+        )
         # Huella completa, no solo el tamaño: un replace externo del mismo tamaño
         # (git checkout) dejaba la huella vieja y no indexaba lo remoto. Un fichero
         # vacío no tiene contenido que comparar: la mtime es ruido.
