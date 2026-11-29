@@ -33,8 +33,13 @@ export default Plugin.define({
   setup(ctx) {
     const directory = ctx.location.directory
     const log = directory + "/.cairn-nudge.log"
-    const before = saves(directory)
+    // `lastSeen` se avanza con cada turno propio: es el baseline de la primera vez que
+    // vemos una sesión. Un recuento fijo al cargar el plugin no valía para las
+    // sesiones posteriores y los saves de una suprimían el empujón de la siguiente.
+    let lastSeen = saves(directory)
+    const baselines = new Map<string, number>()
     const nudged = new Set<string>()
+    const busy = new Set<string>()
 
     // El plugin vive en el servidor compartido: sin este filtro avisaría sesiones de
     // otros proyectos (medido 2026-11-21).
@@ -55,12 +60,23 @@ export default Plugin.define({
           signal: controller.signal,
         })) {
           const sessionID = (event as { data?: { sessionID?: string } }).data?.sessionID
-          if (!sessionID || nudged.has(sessionID)) continue
-          nudged.add(sessionID)
-          if (saves(directory) > before) continue
-          if (!(await own(sessionID))) continue
-          appendFileSync(log, sessionID + "\n")
-          await ctx.session.prompt({ sessionID, text: NUDGE })
+          if (!sessionID || nudged.has(sessionID) || busy.has(sessionID)) continue
+          // `busy` reserva la sesión mientras `own()` resuelve: dos eventos seguidos no
+          // pueden empujar dos veces. `nudged` solo se marca tras confirmar el proyecto.
+          busy.add(sessionID)
+          try {
+            if (!(await own(sessionID))) continue
+            const current = saves(directory)
+            const base = baselines.has(sessionID) ? baselines.get(sessionID) : lastSeen
+            baselines.set(sessionID, current)
+            lastSeen = current
+            if (base !== undefined && current > base) continue
+            nudged.add(sessionID)
+            appendFileSync(log, sessionID + "\n")
+            await ctx.session.prompt({ sessionID, text: NUDGE })
+          } finally {
+            busy.delete(sessionID)
+          }
         }
       } catch {
         // el CLI cierra el stream; no hay nada que hacer
