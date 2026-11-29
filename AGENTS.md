@@ -3,26 +3,29 @@
 ## State and scope
 
 - **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
-  through S29 is implemented and remaining-work items 1-5 are closed. The 80 % coverage
-  gate is fixed in CI. The changelog, the open items and the conditions that
-  reopen them live in `PLAN.md` §4, §4.1 and §5; this file carries the current contract
-  only, never a restatement of them.
+  through S34 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
+  are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the open
+  follow-up work and the conditions that reopen it live in
+  `PLAN.md` §4, §4.1 and §5; this file carries the current contract only, never a
+  restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (681 collected: 666 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
-  without symlinks or POSIX permission bits) covers the CLI, the store, the
-  L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and
-  search filters), sessions,
-  import, the JSONL tail repair and the 8-process append, the purge under a concurrent append
-  and its Git-excluded backup, incremental sync, retrieval, the paraphrase gate for `keywords`,
+  `tests/` (987 cases: 972 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
+  filters), sessions, import, the JSONL
+  tail repair and the 8-process append, the purge under a concurrent append and its
+  Git-excluded backup, incremental sync, retrieval, the paraphrase gate for `keywords`,
   the secrets corpus, dedupe/pin/purge/topics/history, the golden set, the integrity audit
-  fixes, `doctor`, `setup`/`export`, `CAIRN_LANG`, the write-side A/B detection and resumable
-  rows, the Claude Code `Stop` arm, the `setup` hook install path for both harnesses,
-  the backlog benches and the bench hygiene, the MCP
-  tool-selection eval and its real-store damage gate, and direct Claude Code hook
-  parsing/attribution/state tests, including Bash scope abbreviations, quoted
-  `--personal`, and ambiguous saves after `cd`.
+  fixes, `doctor`, `setup`/`export`, `CAIRN_LANG`, the write-side A/B detection and
+  resumable rows, the Claude Code `Stop` arm, the `setup` hook install path for both
+  harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval and
+  its real-store damage gate, and direct Claude Code hook parsing/attribution/state
+  tests, including Bash abbreviations, quoted and escaped `--personal`, comments,
+  redirections, line continuations, expansions, command substitution, arithmetic,
+  control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
+  `errexit` state, subshell/brace groups, repeated negation, `lastpipe`, conditional
+  saves, and saves after `cd`.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `PLAN.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has
@@ -260,6 +263,25 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   MCP block in `.pi/mcp.json`; the hook ships only after round 5 measures it, so
   `bench/ab_write.py --harness pi` runs without installing anything into the user's
   config.
+- **Claude Code Bash attribution:** the hook never executes transcript commands. Its
+  tri-state parser ignores comments, preserves `>&`/`&>` and `|&`, removes unquoted
+  line continuations, recognizes escaped options, simple groups, `bash -c`/`sh -c`
+  (including `.exe`, `--rcfile` and `-s`), `builtin`/`command`/literal `eval`, persistent
+  versus command-local `CAIRN_DIR` (project data is `<repo>/.cairn`; conditional,
+  subshell, pipeline and background assignments do not leak), `+=`, `declare`/`typeset`,
+  `printf -v` (including attached targets and nameref chains), shell-only versus exported
+  values, arrays, retained export values, integer declarations, `readonly` failures and
+  temporary attribute persistence, save-bearing substitutions, unconditional `exit`,
+  `pushd`/`popd`, and `errexit`
+  termination. Literal `eval` propagates immutable shell state, accepts `--` and
+  `command -p`, and has a recursion bound. Adjacent quote
+  fragments, unquoted brace/glob expansion, plausible save substitutions, arithmetic,
+  shell control flow, conditional saves, and project saves after a prior `cd` remain
+  ambiguous. The project-event delta is the fallback; a recognized definite
+  personal or unreachable save still nudges. Known attribution gaps are tracked in
+  `PLAN.md`. The installed asset stays one standalone file so
+  `setup` and the package copy identical bytes; its size is a deliberate exception to
+  the 800-line soft ceiling.
 - **Export:** `cairn export` is a snapshot of active memories grouped by kind, plus the
   last N recaps only when `--sessions N` is given. No stale marks: that would hash every
   anchor and turn a copy into `check`. It must stay byte-identical across runs.
