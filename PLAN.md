@@ -538,16 +538,42 @@ and 4 unless a sandbox and explicit GitHub/credential controls are configured.
 Recommended order: 1 and 4 in Claude Code; 2 and 5 may run in OpenCode or PI.dev; keep 3
 in Claude Code for the outward-facing release and its existing approvals.
 
-Status 2026-11-28: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0,
-#96 and tag `v0.18.0`), 4 (Bash save-attribution hardening) and 5 (coverage gate, #99)
-are done. The suite measures 95.22 % (2,258 statements, 108 missed) with 646 passed,
-11 skipped and 4 xfailed; CI enforces `fail_under = 80` in all six matrix cells without
-exclusions. The `bench/ab.py` temporary-directory debt is closed.
+Status 2026-11-29: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0,
+#96 and tag `v0.18.0`) and 5 (coverage gate, #99) are done. Item 4 (Bash save-attribution
+hardening) passes its regression suite and quality gates on
+`fix/bash-save-attribution-shell-semantics`. Step 1 (`.cairn` scope comparison and
+conditional/subshell/pipeline/background isolation) is approved by both independent
+reviews; steps 2 and 3 remain pending, so the branch is not merge-ready.
+The published 0.18.0 baseline was 95.22 % (2,258 statements, 108 missed) with
+646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 94.68 % (2,781
+statements, 148 missed) with 809 passed, 11 skipped and 4 xfailed. CI enforces
+`fail_under = 80` in all six matrix cells without exclusions. The `bench/ab.py`
+temporary-directory debt is closed. The whole-repo audit of 2026-11-28 landed S30, S31,
+S33 and S34 (#101-#104); S32 (multi-session `Stop` hooks) is not started. Findings and
+status in §4.3.
 
-Bash save-attribution hardening recognizes quoted and argparse-abbreviated
-`--personal`. A project save after any prior `cd` is ambiguous rather than falsely
-attributed, so the hook falls back to the project-event delta. Wheel and sdist contain
-the updated hook byte-for-byte.
+Bash save-attribution hardening recognizes quoted, abbreviated, and escaped
+`--personal`, ignores comments, preserves redirection operators, removes unquoted line
+continuations, and parses simple groups plus `bash -c`/`sh -c` option forms. It also
+models `builtin`/`command`/literal `eval`, persistent versus command-local `CAIRN_DIR`,
+save-bearing substitutions, unconditional `exit`, `pushd`/`popd`, and `errexit`
+termination without executing transcript commands. Harmless substitutions no longer
+override a definite personal save, and an external scope still applies when another
+value expands. Adjacent quote fragments, unquoted brace/glob expansion, plausible save
+substitutions, arithmetic, shell control structures, conditional saves, and any project
+save after a prior `cd` remain ambiguous, so the hook falls back to the project-event
+delta. Any false project result can suppress another session's needed nudge. Step 1
+fixed the `.cairn` comparison and conditional/subshell/pipeline/background isolation,
+including nested groups, asynchronous AND/OR lists, repeated negation, and conservative
+`lastpipe` handling; independent `lastpipe` uncertainty also survives command-local
+`CAIRN_DIR` overrides. Both final independent reviews approve step 1 with no in-scope
+HIGH/CRITICAL finding. Three deferred HIGH cases remain (`+=`, plain `declare`, and
+`printf -v` mutations; literal `eval`; and `uv run --directory`), plus one MEDIUM in
+nested `-e` reachability for subshell option isolation, `pipefail`, and invalid `set`.
+A separate masked-save-exit-status HIGH is pre-existing in `HEAD` and outside this slice.
+A fresh wheel/sdist build was verified byte-for-byte against the source hook
+(`sha256 c5006859c4ad43ad0393e2b74b1b4d022052df91505c87199efde9f34734a78e`,
+0 CR bytes).
 
 ### Minors
 

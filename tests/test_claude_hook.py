@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import shlex
 
 import pytest
 
@@ -126,7 +127,17 @@ def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
     ("command", "expected"),
     [
         ("cairn save --kind fact", True),
-        ("echo ready && cairn save", True),
+        ("echo ready && cairn save", None),
+        ("false && cairn save --kind fact --title x --body y; true", None),
+        ("true || cairn save --kind fact --title x --body y; true", None),
+        ("false && echo ready |& cairn save --kind fact --title x --body y; true", None),
+        (
+            (
+                "echo ready && cairn save --personal; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
         ("cairn search; cairn save", True),
         ("uv run --quiet cairn save", True),
         ("echo cairn save", False),
@@ -141,6 +152,231 @@ def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
         ("cd /tmp; cairn save --personal", False),
         ("cd /tmp && cairn save --personal && cairn save", None),
         ("cd /tmp && cairn save --title=--personal --body x", None),
+        ("cairn save --kind fact --title x --body y # --personal", True),
+        ("cairn save --kind fact --title x --body y 2>&1 --personal", False),
+        ("cairn save --kind fact --title x --body y >&2 --personal", False),
+        ("cairn save --kind fact --title x --body y &>out --personal", False),
+        ("P=--personal; cairn save --kind fact --title x --body y $P", None),
+        ("P=--personal; cairn save --kind fact --title x --body y ${P}", None),
+        ("bash -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash -c 'cairn save --kind fact --title x --body y --personal'", False),
+        ("bash -c 'cairn save --kind fact --title x --body y $P'", None),
+        ("cd /tmp && bash -c 'cairn save --kind fact --title x --body y'", None),
+        ("(cairn save --kind fact --title x --body y)", True),
+        ("(cairn save --kind fact --title x --body y --personal)", False),
+        ("(cairn save --kind fact --title x --body y) 2>&1", True),
+        ("(cairn save --kind fact --title x --body y --personal) 2>&1", False),
+        ("(cd /tmp && cairn save --kind fact --title x --body y)", None),
+        (
+            "echo # comment\ncairn save --kind fact --title x --body y",
+            True,
+        ),
+        (
+            (
+                "cairn save --personal # comment\n"
+                "cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
+        (
+            "echo hi & >/dev/null cairn save --kind fact --title x --body y",
+            True,
+        ),
+        ("cairn save --kind fact --title x --body y >& --personal", True),
+        ("cairn save --kind fact --title x --body y > --personal", True),
+        ("ACTION=save; cairn $ACTION --kind fact --title x --body y", None),
+        ("ACTION=save; cairn ${ACTION} --kind fact --title x --body y", None),
+        ("cairn save --kind fact --title x --body 'literal'$P", None),
+        ("cairn save --kind fact --title x --body \\$P", True),
+        ("cairn save --kind fact --title x --body \\> --personal", False),
+        ("cairn save --kind fact --title x --body $(printf x) --personal", False),
+        (
+            (
+                "echo $(echo cairn); "
+                "cairn save --kind fact --title x --body y --personal"
+            ),
+            False,
+        ),
+        (
+            (
+                'cairn save --body "$(cairn save --kind fact --title x --body y)" '
+                "--personal"
+            ),
+            None,
+        ),
+        ("set -e; cairn save --kind fact --title x --body y --personal", False),
+        ("set -e; set +e; false; cairn save --kind fact --title x --body y", None),
+        ("false && set -e; false; cairn save --kind fact --title x --body y", None),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; export CAIRN_DIR=; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
+        (
+            "bash -e -c 'set +e; false; cairn save --kind fact --title x --body y'",
+            True,
+        ),
+        ('cairn save --body "$(date)" --personal', False),
+        ('cairn save --body "$(date)"', True),
+        ("bash -s 'cairn save --kind fact --title x --body y'", False),
+        ("bash -s 'cairn save --kind fact --title x --body y' </dev/null", False),
+        ("echo x | bash -s", None),
+        ("bash --rcfile /dev/null -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash.exe -c 'cairn save --kind fact --title x --body y'", True),
+        ("cairn save --person\\al --kind fact --title x --body y", False),
+        ('cairn save --body x "--per\\\nsonal"', False),
+        (
+            (
+                "false && \\"
+                "\ncairn save --kind fact --title x --body y; true"
+            ),
+            None,
+        ),
+        (
+            (
+                "echo hi\\"
+                "\n#comment; cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
+        ("builtin exit 0; cairn save --kind fact --title x --body y", False),
+        ("builtin cd /tmp; cairn save --kind fact --title x --body y", None),
+        ("command cairn save --kind fact --title x --body y", True),
+        ("eval 'cairn save --kind fact --title x --body y'", True),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "CAIRN_DIR=/tmp/cairn-review-other "
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; CAIRN_DIR= echo ready; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "BODY=y; CAIRN_DIR=/tmp/cairn-review-other "
+                "cairn save --kind fact --title x --body $BODY"
+            ),
+            False,
+        ),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; BODY=y; "
+                "cairn save --kind fact --title x --body $BODY"
+            ),
+            False,
+        ),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; CAIRN_DIR= "
+                "cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
+        (
+            (
+                "CAIRN_DIR=/tmp/cairn-review-other echo ready; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            True,
+        ),
+        (
+            (
+                'export "CAIRN_DIR=/tmp/cairn-review-other"; '
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "declare -x CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "trap 'exit 0' EXIT; X=1 set -e; false; "
+                "cairn save --kind fact --title x --body y"
+            ),
+            False,
+        ),
+        ("echo $(date); cairn save --kind fact --title x --body y --personal", False),
+        (
+            (
+                "echo $(cairn save --kind fact --title x --body y); "
+                "cairn save --kind fact --title x --body y --personal"
+            ),
+            None,
+        ),
+        ("cairn save --kind fact --title 'x'#note --body y --personal", None),
+        (
+            "bash -c 'cairn save --kind fact --title x --body y'\" --personal\"",
+            None,
+        ),
+        ("cairn save --kind fact --title pre\"fix\" --body y", None),
+        ("cairn save --kind fact --title x --body {y,--personal}", None),
+        ("cairn save --kind fact --title x --body \"{y,--personal}\"", True),
+        ("cairn save --kind fact --title x --body '{y,--personal}'", True),
+        ("echo $(cairn save --kind fact --title x --body y)", None),
+        ("echo `cairn save --kind fact --title x --body y`", None),
+        ("((cairn save --kind fact --title x --body y))", None),
+        ("if true; then cairn save --kind fact --title x --body y; fi", None),
+        (
+            "if false; then\ncairn save --kind fact --title x --body y\nfi",
+            None,
+        ),
+        ("while false; do cairn save --kind fact --title x --body y; done", None),
+        (
+            "false &&\ncairn save --kind fact --title x --body y; true",
+            None,
+        ),
+        ("exit 0; cairn save --kind fact --title x --body y", False),
+        ("set -e; false; cairn save --kind fact --title x --body y", False),
+        ("bash -ec 'cairn save --kind fact --title x --body y'", True),
+        ("bash -x -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash --norc -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash -o pipefail -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash -O extglob -c 'cairn save --kind fact --title x --body y'", True),
+        ("bash +O extglob -c 'cairn save --kind fact --title x --body y'", True),
+        (
+            "bash -e -c 'false; cairn save --kind fact --title x --body y'; true",
+            False,
+        ),
+        ("bash -e -c 'cairn save --kind fact --title x --body y'", True),
+        (
+            "bash -e -c 'test 1 -eq 2; cairn save --body x' || true",
+            None,
+        ),
+        ("bash -ec 'cairn save --kind fact --title x --body y --personal'", False),
+        ("pushd /tmp; cairn save --body x", None),
+        ("popd; cairn save --body x", None),
+        ("pushd /tmp; cairn save --personal", False),
+        (
+            "false && (true; cairn save --kind fact --title x --body y; true); true",
+            None,
+        ),
+        (
+            "false && { true; cairn save --kind fact --title x --body y; true; }; true",
+            None,
+        ),
+        ("{ true; cairn save --kind fact --title x --body y; }", True),
+        ("( (cairn save --kind fact --title x --body y) )", True),
+        ("(cairn save --kind fact --title x --body y", None),
         ('cairn save "unterminated', None),
     ],
 )
@@ -148,6 +384,179 @@ def test_bash_save_classifies_project_personal_and_ambiguous_commands(
     hook, command, expected
 ):
     assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [("", False), (".cairn", True), (".cairn/../.cairn", True)],
+)
+def test_bash_save_compares_cairn_dir_with_project_data_dir(
+    hook, tmp_path, target, expected
+):
+    command = (
+        f"CAIRN_DIR={shlex.quote((tmp_path / target).as_posix())} "
+        "cairn save --body y"
+    )
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "false && export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+        "true || export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+        (
+            "export CAIRN_DIR=/tmp/cairn-review-other; "
+            "false && export CAIRN_DIR=; cairn save --body y"
+        ),
+        (
+            "export CAIRN_DIR=/tmp/cairn-review-other; "
+            "false && unset CAIRN_DIR; cairn save --body y"
+        ),
+    ],
+)
+def test_bash_save_does_not_leak_conditional_scope_assignments(hook, command):
+    assert hook._bash_save(command) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("! export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        ("! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        ("! ! export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        ("! ! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "! export CAIRN_DIR=; cairn save --body y"
+            ),
+            True,
+        ),
+        ("true && ! export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", None),
+    ],
+)
+def test_bash_save_applies_negated_scope_assignments(hook, command, expected):
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("(export CAIRN_DIR=/tmp/cairn-review-other); cairn save --body y", True),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "(export CAIRN_DIR=); cairn save --body y"
+            ),
+            False,
+        ),
+        ("export CAIRN_DIR=/tmp/cairn-review-other | cat; cairn save --body y", True),
+        ("export CAIRN_DIR=/tmp/cairn-review-other & cairn save --body y", True),
+        (
+            (
+                "(export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y); "
+                "cairn save --body y"
+            ),
+            True,
+        ),
+        ("{ export CAIRN_DIR=/tmp/cairn-review-other; }; cairn save --body y", False),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; } & cairn save --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; } | cat; cairn save --body y"
+            ),
+            False,
+        ),
+        ("{ export CAIRN_DIR=/tmp/cairn-review-other; } & cairn save --body y", True),
+        ("{ export CAIRN_DIR=/tmp/cairn-review-other; } | cat; cairn save --body y", True),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; { export CAIRN_DIR=; }; } | cat; "
+                "cairn save --body y"
+            ),
+            False,
+        ),
+        (
+            (
+                "shopt -s lastpipe; printf x | export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            ),
+            None,
+        ),
+        (
+            (
+                "shopt -s lastpipe; export CAIRN_DIR=; "
+                "printf x | export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            ),
+            None,
+        ),
+        (
+            (
+                "OPTION=lastpipe; shopt -s $OPTION; "
+                "printf x | export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            ),
+            None,
+        ),
+        (
+            (
+                "bash -O lastpipe -c 'printf x | "
+                "export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y'"
+            ),
+            None,
+        ),
+        (
+            (
+                "shopt -s lastpipe; export BASHOPTS; "
+                "bash -c 'printf x | export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y'"
+            ),
+            None,
+        ),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "printf x | { (true); export CAIRN_DIR=; }; cairn save --body y"
+            ),
+            False,
+        ),
+        ("printf x | (export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y)", False),
+        (
+            (
+                "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; } && true & cairn save --body y"
+            ),
+            None,
+        ),
+    ],
+)
+def test_bash_save_isolates_subshell_and_pipeline_scope_assignments(
+    hook, command, expected
+):
+    assert hook._bash_save(command) is expected
+
+
+def test_bash_save_keeps_lastpipe_uncertainty_with_local_cairn_dir(hook, tmp_path):
+    project_data = (tmp_path / ".cairn").as_posix()
+    nested_save = (
+        "printf x | export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y"
+    )
+    nested_command = (
+        f"CAIRN_DIR={project_data} export BASHOPTS; "
+        f'CAIRN_DIR={project_data} bash -c "{nested_save}"'
+    )
+    command = f"bash -O lastpipe -c '{nested_command}'"
+    assert hook._bash_save(command) is None
 
 
 @pytest.mark.parametrize(
@@ -451,6 +860,111 @@ def test_main_does_not_nudge_after_a_new_project_save(
     [
         ("mcp__cairn__save", {"scope": "personal"}, False),
         ("Bash", {"command": "cairn save --personal"}, False),
+        ("Bash", {"command": "cairn save --body \\> --personal"}, False),
+        ("Bash", {"command": "cairn save --body $(printf x) --personal"}, False),
+        (
+            "Bash",
+            {"command": "echo $(echo cairn); cairn save --body y --personal"},
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": 'cairn save --body x "--per\\\nsonal"'
+            },
+            False,
+        ),
+        ("Bash", {"command": "set -e; cairn save --body y --personal"}, False),
+        ("Bash", {"command": 'cairn save --body "$(date)" --personal'}, False),
+        ("Bash", {"command": "bash -s 'cairn save --body y'"}, False),
+        ("Bash", {"command": "bash -s 'cairn save --body y' </dev/null"}, False),
+        ("Bash", {"command": "cairn save --person\\al --body y"}, False),
+        ("Bash", {"command": "builtin exit 0; cairn save --body y"}, False),
+        (
+            "Bash",
+            {
+                "command": "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "CAIRN_DIR= echo ready; cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; } & cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "{ export CAIRN_DIR=; } | cat; cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "! export CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "export CAIRN_DIR=/tmp/cairn-review-other; "
+                "printf x | { (true); export CAIRN_DIR=; }; cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "BODY=y; CAIRN_DIR=/tmp/cairn-review-other "
+                "cairn save --body $BODY"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": 'export "CAIRN_DIR=/tmp/cairn-review-other"; '
+                "cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "declare -x CAIRN_DIR=/tmp/cairn-review-other; "
+                "cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {
+                "command": "trap 'exit 0' EXIT; X=1 set -e; false; "
+                "cairn save --body y"
+            },
+            False,
+        ),
+        (
+            "Bash",
+            {"command": "echo $(date); cairn save --body y --personal"},
+            False,
+        ),
         ("mcp__cairn__save", {}, True),
     ],
 )
