@@ -10,10 +10,14 @@ import os
 import re
 import shlex
 import sys
+import time
 from pathlib import Path
 
 NUDGE = "Al cerrar: si esta conversación te dio una razón que no está en el código (por qué el usuario quiere el cambio, una restricción, quién consume el dato), guárdala ahora en la memoria del proyecto con `cairn save`, con ese porqué en `--why` y un `--topic` estable. Una sola memoria. Si no hay ninguna razón así, no hagas nada."
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,200}")
+# Los ficheros por sesión no se borraban nunca y `.cairn-nudge/` crecía sin tope.
+PRUNE_AFTER = 7 * 24 * 60 * 60
+PRUNE_SUFFIXES = (".baseline", ".offset", ".seen")
 COMMAND_SEPARATORS = {";", "&", "&&", "|", "||", "\n"}
 CAIRN_COMMANDS = {"cairn", "cairn-mem", "cairn.exe", "cairn-mem.exe"}
 
@@ -209,6 +213,28 @@ def _transcript_size(value: object) -> int | None:
         return None
 
 
+def _prune_state(state_dir: Path, session: str, now: float) -> None:
+    """Borra los ficheros por sesión de más de 7 días; el de la sesión activa no se toca."""
+    try:
+        entries = list(state_dir.iterdir())
+    except OSError:
+        return
+    for entry in entries:
+        # `baseline` es el del momento de instalar, no de una sesión.
+        if entry.name == "baseline" or entry.suffix not in PRUNE_SUFFIXES:
+            continue
+        # Un resume tardío no debe perder el baseline de la sesión que está empezando.
+        if entry.name.startswith(f"{session}."):
+            continue
+        try:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if now - entry.stat().st_mtime > PRUNE_AFTER:
+                entry.unlink(missing_ok=True)
+        except OSError:
+            continue
+
+
 def _start_session(
     root: Path,
     state_dir: Path,
@@ -220,14 +246,13 @@ def _start_session(
         if state_dir.is_symlink():
             return
         state_dir.mkdir(parents=True, exist_ok=True)
+        _prune_state(state_dir, session, time.time())
         baseline = state_dir / f"{session}.baseline"
         if baseline.is_symlink():
             return
         # Un resume o compact no debe convertir los saves previos en línea base.
         if not baseline.exists():
-            baseline.write_text(
-                f"{_saves(root)}\n", encoding="utf-8", newline="\n"
-            )
+            baseline.write_text(f"{_saves(root)}\n", encoding="utf-8", newline="\n")
         if source == "compact":
             return
         offset = state_dir / f"{session}.offset"

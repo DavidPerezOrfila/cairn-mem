@@ -595,6 +595,78 @@ with the `parse_event` contract; `doctor` re-scans secrets in `sessions.jsonl` a
 Not checked: `bench/ab.py` and `bench/ab_write.py` against a live `opencode` CLI (model
 tokens) and the PyPI trusted-publisher settings in GitHub.
 
+## 4.3 Audit 2026-11-28: plan summary, findings and slices
+
+- **Classification:** Critical / Substantial (publication chain, `events.jsonl` integrity,
+  cross-process locks, MCP contract and packaged hooks).
+- **Estimate:** ~2 h 55 min total across five slices (S30-S34).
+- **Flow per slice:** red test → minimal change → gate (`pytest -q`,
+  `ruff check src tests bench`, `mypy src`) → review/advisor → commit on a branch.
+
+Slices (S30-S34):
+
+1. **S30 - Supply chain and `SECURITY.md`** (#1, #12 · 20 min · OpenCode or Claude Code)
+   - [x] Pin every action in `.github/workflows/publish.yml` and `ci.yml` to a 40-hex
+     commit SHA with the version in a comment.
+   - [x] Align `SECURITY.md` with `AGENTS.md`: concurrent safety comes from the
+     `<file>.lock` around `_repair_tail` plus `os.write`.
+   - [x] `tests/test_packaging.py` asserts the SHAs and the file-lock note.
+2. **S31 - Edge contracts in Store and MCP** (#2, #3, #4, #11 · 35 min · OpenCode)
+   - [x] `Store.archive` validates `ID_PATTERN.fullmatch(id)` before writing to
+     `events.jsonl`.
+   - [x] `_has_controls` rejects Unicode C1 controls (`0x80-0x9F`) and `U+2028`/`U+2029`.
+   - [x] MCP `_get` honours `scope="project" | "personal"` without creating `~/.cairn`;
+     it only falls back when `scope` is omitted.
+   - [x] Single `BM25_EXPR` in `store.py`, shared by `similar` and `_search`.
+3. **S32 - Multi-session `Stop` hooks in OpenCode and Claude Code** (#5, #13 · 35 min ·
+   Claude Code or OpenCode)
+   - [x] `assets/stop/index.ts`: await `own(sessionID)` before marking `nudged`, and keep a
+     per-session `saves(directory)` baseline (`Map<string, number>`) instead of one
+     plugin-load `before` count.
+   - [x] `assets/stop/claude_code.py`: prune `*.baseline`, `*.offset` and `*.seen` older
+     than 7 days in `_start_session`, never the global `baseline`.
+4. **S33 - Cross-process locks for dedupe/pins and atomic `.gitignore`** (#6, #9, #16 ·
+   40 min · OpenCode)
+   - [x] Cover the whole critical section of `Store.save` (`_sync` + `similar` + `_append`)
+     and of `Store._set_pin` (`_sync` + `_check_pin_budget` + `_append`) with
+     `<events>.lock`.
+   - [x] `cli._write_gitignore` goes through `paths.write_if_changed`.
+   - [x] Multiprocess race tests for a duplicate `save` and the `MAX_PINS` budget
+     (`tests/test_s20.py`).
+5. **S34 - Read-only purity, streaming check, batched import and doctor URI** (#7, #8,
+   #10, #14, #15, #17 · 45 min · OpenCode)
+   - [x] Move the `mkdir` from `Sessions.__init__` to `Sessions.save` and clamp
+     `limit = max(0, limit)` in `Sessions.all`.
+   - [x] Hash in `anchor.file_hash` by 64 KiB blocks, normalizing `\r\n` → `\n` across
+     chunk boundaries.
+   - [x] Make `personal`/`personal_sessions` lazy in `legacy.import_legacy` and render
+     `MEMORY.md` once at the end of the batch.
+   - [x] Open `doctor._db` with `path.resolve().as_uri()` + `"?mode=ro"`.
+
+| # | Group | Finding | Where | Slice / Status |
+|---|-------|---------|-------|----------------|
+| 1 | Must fix | `publish.yml` and `ci.yml` use mutable action tags instead of full commit SHAs; `main` requires 0 approvals | `.github/workflows/*.yml` | S30 SHA half done (#101); approvals still 0, repo setting |
+| 2 | Must fix | `Store.archive` does not validate `ID_PATTERN`, writing an event that breaks `rebuild` | `store.py` `archive` | done, S31 (#102) |
+| 3 | Must fix | MCP `get` advertises `scope` in its schema but ignores it in `_get` | `mcp.py` `_get` | done, S31 (#102) |
+| 4 | Must fix | `_has_controls` allows Unicode C1 controls (`0x80-0x9F`) and `U+2028`/`U+2029` | `store.py` `_has_controls` | done, S31 (#102) |
+| 5 | Must fix | OpenCode `Stop` hook uses one plugin-load `before` count and marks `nudged` before `own()` | `assets/stop/index.ts` | done, S32 |
+| 6 | Should fix | Concurrent duplicate `save` calls check `similar()` outside `<events>.lock` and both append | `store.py` `save` | done, S33 (#103) |
+| 7 | Should fix | `Sessions.__init__` creates its directory on read-only `session list/get --personal` | `sessions.py` `__init__` | done, S34 (#104) |
+| 8 | Should fix | `file_hash` uses `read_bytes()`, so `cairn check` loads oversized anchors into RAM | `anchor.py` `file_hash` | done, S34 (#104) |
+| 9 | Should fix | `cli._write_gitignore` writes `.cairn/.gitignore` non-atomically | `cli.py` `_write_gitignore` | done, S33 (#103) |
+| 10 | Should fix | `import_legacy` re-renders `MEMORY.md` on every imported memory row | `legacy.py`, `store.py` | done, S34 (#104) |
+| 11 | Nice to have | BM25 column weights are duplicated in `similar` and `_search` | `store.py` | done, S31 (#102) |
+| 12 | Nice to have | `SECURITY.md` credits `O_APPEND` instead of the cross-process file lock | `SECURITY.md` | done, S30 (#101) |
+| 13 | Nice to have | Claude `Stop` hook never prunes old per-session files in `.cairn-nudge/` | `assets/stop/claude_code.py` | done, S32 |
+| 14 | Nice to have | `import_legacy` creates `~/.cairn` even when the source DB has only project rows | `legacy.py` | done, S34 (#104) |
+| 15 | Nice to have | `Sessions.all` does not clamp negative `limit` and always parses the full file | `sessions.py` `all` | done, S34 (#104) |
+| 16 | Nice to have | Concurrent `pin` calls check `_check_pin_budget` outside `<events>.lock` | `store.py` `_set_pin` | done, S33 (#103) |
+| 17 | Nice to have | `doctor._db` builds `file:{path}?mode=ro` without URI-escaping `?` or `#` | `doctor.py` `_db` | done, S34 (#104) |
+
+Not checked: none of S30-S34 re-ran `bench/ab_write.py`. S32 changes the packaged
+hooks; `tests/test_setup.py` still pins the installed bytes to the assets, but the
+30/30 measurement was not repeated against the new text.
+
 ## 5. Backlog (closed with evidence, 2026-11-16)
 
 Every item was measured on 2026-11-10 and 2026-11-16 (numbers in
