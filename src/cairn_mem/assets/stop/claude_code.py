@@ -12,6 +12,7 @@ import shlex
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 NUDGE = "Al cerrar: si esta conversación te dio una razón que no está en el código (por qué el usuario quiere el cambio, una restricción, quién consume el dato), guárdala ahora en la memoria del proyecto con `cairn save`, con ese porqué en `--why` y un `--topic` estable. Una sola memoria. Si no hay ninguna razón así, no hagas nada."
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,200}")
@@ -34,7 +35,9 @@ REDIRECTION_OPERATORS = {
 }
 CAIRN_COMMANDS = {"cairn", "cairn-mem", "cairn.exe", "cairn-mem.exe"}
 SHELL_COMMANDS = {"bash", "sh", "bash.exe", "sh.exe"}
-ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+MAX_EVAL_DEPTH = 32
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\+?=")
+VARIABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 SAVE_VALUE_OPTIONS = {
     "--anchor",
     "--body",
@@ -69,6 +72,29 @@ SHELL_CONTROL_WORDS = {
     "until",
     "while",
 }
+
+
+class _BashState(NamedTuple):
+    redirected: bool = False
+    scope_uncertain: bool = False
+    lastpipe_uncertain: bool = False
+    errexit: bool = False
+    errexit_uncertain: bool = False
+    directory_changed: bool = False
+    terminated: bool = False
+    control_flow: bool = False
+    shell_control: bool = False
+    cairn_dir_readonly: bool = False
+    cairn_dir_refs: frozenset[tuple[str, str]] = frozenset()
+    cairn_dir_exported: bool = False
+    cairn_dir_unexported: bool = False
+    cairn_dir_retained: bool | None = None
+    cairn_dir_array: bool = False
+
+
+class _BashAnalysis(NamedTuple):
+    saved: bool | None
+    state: _BashState
 
 
 def _saves(directory: Path) -> int:
@@ -121,7 +147,49 @@ def _command_parts(tokens: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _is_cairn_dir_assignment(token: str) -> bool:
-    return _unquote(token).startswith("CAIRN_DIR=")
+    name, separator, _ = _unquote(token).partition("=")
+    return bool(separator) and name.removesuffix("+") == "CAIRN_DIR"
+
+
+def _builtin_option_flags(tokens: list[str]) -> set[str]:
+    flags: set[str] = set()
+    for token in tokens:
+        option = _unquote(token)
+        if option == "--" or re.fullmatch(r"[-+][A-Za-z]+", option) is None:
+            break
+        flags.update(option[0] + character for character in option[1:])
+    return flags
+
+
+def _valid_scope_builtin(name: str, flags: set[str]) -> bool:
+    if name in {"declare", "typeset"}:
+        return all(
+            flag[1:] in "aAfFgiIlnrtux"
+            and not (flag[0] == "+" and flag[1] == "r")
+            for flag in flags
+        )
+    if name == "export":
+        return all(flag in {"-f", "-n", "-p"} for flag in flags)
+    if name == "readonly":
+        return all(flag in {"-a", "-A", "-f", "-p"} for flag in flags)
+    return True
+
+
+def _nameref_target(name: str, refs: frozenset[tuple[str, str]]) -> str | None:
+    targets = dict(refs)
+    seen: set[str] = set()
+    while name in targets and name not in seen:
+        seen.add(name)
+        name = targets[name]
+    return None if name in seen else name
+
+
+def _cairn_dir_shell_scope(state: _BashState) -> bool | None:
+    if state.cairn_dir_array:
+        return None
+    if state.cairn_dir_unexported:
+        return state.cairn_dir_retained
+    return state.redirected
 
 
 def _cairn_dir_override(tokens: list[str]) -> bool | None:
@@ -129,8 +197,10 @@ def _cairn_dir_override(tokens: list[str]) -> bool | None:
     for token in tokens:
         if not _is_cairn_dir_assignment(token):
             continue
-        value = _unquote(token).split("=", 1)[1]
-        if not value:
+        name, _, value = _unquote(token).partition("=")
+        if name.endswith("+"):
+            redirected = None
+        elif not value:
             redirected = False
         elif _expands(token) or value in {".", ".."}:
             redirected = None
@@ -143,6 +213,37 @@ def _cairn_dir_override(tokens: list[str]) -> bool | None:
             else:
                 redirected = target != root.resolve()
     return redirected
+
+
+def _printf_mutates_cairn_dir(
+    tokens: list[str], refs: frozenset[tuple[str, str]]
+) -> bool:
+    if not tokens or _command_name(tokens[0]) != "printf":
+        return False
+    index = 1
+    while index < len(tokens):
+        option = _unquote(tokens[index])
+        if option == "--":
+            index += 1
+            break
+        if option == "-v" and index + 1 < len(tokens):
+            target = tokens[index + 1]
+            return (
+                _unquote(target) == "CAIRN_DIR"
+                or _nameref_target(_unquote(target), refs) == "CAIRN_DIR"
+                or _expands(target)
+            )
+        if option.startswith("-v") and len(option) > 2:
+            target = option[2:]
+            return (
+                target == "CAIRN_DIR"
+                or _nameref_target(target, refs) == "CAIRN_DIR"
+                or _expands(target)
+            )
+        if not option.startswith("-") or option == "-":
+            break
+        index += 1
+    return False
 
 
 def _expands(token: str) -> bool:
@@ -544,26 +645,50 @@ def _bash_tokens(command: str) -> list[str] | None:
     return None if redirection_target else normalized
 
 
-def _bash_save(
-    command: str, *, errexit: bool = False, lastpipe_uncertain: bool = False
-) -> bool | None:
+def _bash_analysis(
+    command: str,
+    *,
+    errexit: bool = False,
+    lastpipe_uncertain: bool = False,
+    state: _BashState | None = None,
+    depth: int = 0,
+) -> _BashAnalysis:
+    if state is None:
+        exported = "CAIRN_DIR" in os.environ
+        redirected = (
+            _cairn_dir_override(
+                [f"CAIRN_DIR={shlex.quote(os.environ['CAIRN_DIR'])}"]
+            )
+            if exported
+            else False
+        )
+        state = _BashState(
+            redirected=redirected is True,
+            scope_uncertain=redirected is None,
+            lastpipe_uncertain=lastpipe_uncertain,
+            errexit=errexit,
+            cairn_dir_exported=exported,
+        )
+    if depth >= MAX_EVAL_DEPTH:
+        return _BashAnalysis(
+            None,
+            state._replace(
+                scope_uncertain=True,
+                errexit_uncertain=True,
+                directory_changed=True,
+                control_flow=True,
+            ),
+        )
     tokens = _bash_tokens(command)
     if tokens is None:
-        return None
-    directory_changed = False
+        return _BashAnalysis(None, state)
     conditional = False
     pipeline = False
-    control_flow = False
-    shell_control = False
     uncertain = False
     definite_save = False
     definite_non_project = False
     possible_save = False
-    terminated = False
-    root_redirected = False
-    scope_uncertain = False
-    scope_stack: list[tuple[bool, bool, bool]] = []
-    errexit_uncertain = False
+    scope_stack: list[_BashState] = []
     groups: list[tuple[str, bool, bool]] = []
     segment: list[str] = []
     token_stream = [*tokens, ";"]
@@ -572,19 +697,19 @@ def _bash_save(
         isolated_group = False
         if token == "(" or (token == "{" and not segment):
             if segment:
-                return None
+                return _BashAnalysis(None, state)
             groups.append((token, conditional, token == "(" or pipeline))
-            scope_stack.append((root_redirected, scope_uncertain, lastpipe_uncertain))
+            scope_stack.append(state)
             conditional = False
             pipeline = False
             segment = []
             continue
         if token == ")" or (token == "}" and not segment):
             if not groups:
-                return None
+                return _BashAnalysis(None, state)
             expected = ")" if groups[-1][0] == "(" else "}"
             if token != expected:
-                return None
+                return _BashAnalysis(None, state)
             closing_group = token
             isolated_group = groups[-1][2] or (
                 index + 1 < len(token_stream)
@@ -594,15 +719,21 @@ def _bash_save(
                 index + 1 < len(token_stream)
                 and token_stream[index + 1] in {"&&", "||"}
             ):
-                scope_uncertain = True
+                state = state._replace(scope_uncertain=True)
             token = ";"
         if token and set(token) <= COMMAND_SEPARATORS:
             if segment:
+                negated = False
                 while segment and segment[0] == "!":
+                    negated = not negated
                     segment = segment[1:]
                 assignments, words = _command_parts(segment)
                 while words and _command_name(words[0]) in {"builtin", "command"}:
+                    prefix = _command_name(words[0])
                     words = words[1:]
+                    if prefix == "command":
+                        while words and _unquote(words[0]) == "-p":
+                            words = words[1:]
                     if words and _unquote(words[0]) == "--":
                         words = words[1:]
                 name = _command_name(words[0]) if words else ""
@@ -610,83 +741,324 @@ def _bash_save(
                     _unquote(item) == "lastpipe" or _expands(item)
                     for item in words[1:]
                 ):
-                    lastpipe_uncertain = True
+                    state = state._replace(lastpipe_uncertain=True)
+                printf_scope = name == "printf" and _printf_mutates_cairn_dir(
+                    words, state.cairn_dir_refs
+                )
                 persistent_tokens: list[str] = []
-                if name in {"export", "readonly"} or name in {"declare", "typeset"} and any(
-                    _unquote(item) in {"-x", "--export"} for item in words[1:]
-                ):
+                if name in {"export", "readonly", "declare", "typeset"}:
                     persistent_tokens = words[1:]
                 elif not words:
                     persistent_tokens = assignments
-                redirected = _cairn_dir_override(persistent_tokens)
+                flags = _builtin_option_flags(words[1:])
+                valid_scope_builtin = _valid_scope_builtin(name, flags)
+                export_removed = valid_scope_builtin and (
+                    name in {"declare", "typeset"}
+                    and "+x" in flags
+                    or name == "export"
+                    and "-n" in flags
+                )
+                names_cairn_dir = any(
+                    _unquote(item).partition("=")[0].removesuffix("+") == "CAIRN_DIR"
+                    for item in words[1:]
+                )
+                direct_assignment = any(
+                    _is_cairn_dir_assignment(token) for token in persistent_tokens
+                )
+                local_cairn_scope = bool(words) and any(
+                    _is_cairn_dir_assignment(token) for token in assignments
+                )
+                local_redirected = _cairn_dir_override(assignments) if words else False
+                local_scope_uncertain = local_cairn_scope and local_redirected is None
+                display_only = any(
+                    flag in {"-p", "-f", "-F"} for flag in flags
+                )
+                persistent_attribute = local_cairn_scope and not display_only and (
+                    name == "readonly"
+                    and valid_scope_builtin
+                    and names_cairn_dir
+                    or name == "export"
+                    and names_cairn_dir
+                    and not export_removed
+                    or name in {"declare", "typeset"}
+                    and names_cairn_dir
+                    and any(flag in {"-r", "-x"} for flag in flags)
+                )
+                command_local_mutation = local_cairn_scope and (
+                    name == "unset"
+                    or name in {"declare", "typeset"}
+                    and not persistent_attribute
+                    or name == "export"
+                    and export_removed
+                )
+                attribute_assignment = direct_assignment or persistent_attribute
+                assignment_tokens = (
+                    persistent_tokens
+                    if direct_assignment
+                    else assignments
+                    if persistent_attribute
+                    else []
+                )
+                value_redirected = _cairn_dir_override(assignment_tokens)
+                integer_declaration = (
+                    valid_scope_builtin
+                    and name in {"declare", "typeset"}
+                    and "-i" in flags
+                )
+                invalid_readonly_assignment = (
+                    name == "readonly"
+                    and not valid_scope_builtin
+                    and direct_assignment
+                    and "-x" not in flags
+                )
+                if invalid_readonly_assignment:
+                    redirected = False
+                elif integer_declaration and direct_assignment:
+                    values = [
+                        _unquote(token).partition("=")[2]
+                        for token in persistent_tokens
+                        if _is_cairn_dir_assignment(token)
+                    ]
+                    redirected = (
+                        True
+                        if all(
+                            not value or re.fullmatch(r"[+-]?\d+", value)
+                            for value in values
+                        )
+                        else None
+                    )
+                else:
+                    redirected = (
+                        False
+                        if export_removed
+                        else None
+                        if printf_scope
+                        else value_redirected
+                    )
+                nameref_declaration = (
+                    valid_scope_builtin
+                    and name in {"declare", "typeset"}
+                    and "-n" in flags
+                )
+                array_declaration = (
+                    valid_scope_builtin
+                    and name in {"declare", "typeset"}
+                    and any(flag in {"-a", "-A"} for flag in flags)
+                )
+                array_state = state.cairn_dir_array or array_declaration
+                readonly_declaration = not display_only and names_cairn_dir and (
+                    valid_scope_builtin
+                    and (
+                        name == "readonly"
+                        or name in {"declare", "typeset"}
+                        and "-r" in flags
+                    )
+                    or invalid_readonly_assignment
+                )
+                export_added = (
+                    valid_scope_builtin
+                    and not display_only
+                    and names_cairn_dir
+                    and (
+                        name == "export"
+                        and not export_removed
+                        or name in {"declare", "typeset"}
+                        and "-x" in flags
+                        and "+x" not in flags
+                    )
+                )
                 unconditional = (
                     not conditional
                     and not pipeline
                     and not any(value for _, value, _ in groups)
-                    and token not in {"&&", "||", "|", "|&", "&"}
+                    and token not in {"|", "|&", "&"}
                 )
                 persistent_scope = not pipeline and token not in {"|", "|&", "&"}
                 if (
-                    any(_is_cairn_dir_assignment(token) for token in persistent_tokens)
+                    array_declaration
+                    and names_cairn_dir
                     and persistent_scope
+                    and not command_local_mutation
+                    and not state.cairn_dir_readonly
                 ):
-                    root_redirected = redirected is True if unconditional else root_redirected
-                    scope_uncertain = redirected is None if unconditional else True
-                if name == "unset" and "CAIRN_DIR" in words[1:] and persistent_scope:
-                    root_redirected = False if unconditional else root_redirected
-                    scope_uncertain = True
-                local_redirected = _cairn_dir_override(assignments) if words else False
-                local_scope_uncertain = (
-                    bool(words)
-                    and any(_is_cairn_dir_assignment(token) for token in assignments)
-                    and local_redirected is None
-                )
+                    if unconditional:
+                        state = state._replace(
+                            redirected=False,
+                            scope_uncertain=False,
+                            cairn_dir_exported=False,
+                            cairn_dir_unexported=True,
+                            cairn_dir_retained=None,
+                            cairn_dir_array=True,
+                        )
+                    else:
+                        state = state._replace(
+                            scope_uncertain=True,
+                            cairn_dir_retained=None,
+                        )
+                if (
+                    not display_only
+                    and not nameref_declaration
+                    and (
+                        valid_scope_builtin
+                        and (
+                            printf_scope
+                            or export_removed
+                            and names_cairn_dir
+                            or export_added
+                        )
+                        or attribute_assignment
+                        and (valid_scope_builtin or invalid_readonly_assignment)
+                    )
+                    and persistent_scope
+                    and not command_local_mutation
+                ):
+                    if state.cairn_dir_readonly:
+                        if not unconditional:
+                            state = state._replace(scope_uncertain=True)
+                    elif unconditional:
+                        if array_state:
+                            state = state._replace(
+                                redirected=False,
+                                scope_uncertain=False,
+                                cairn_dir_exported=False,
+                                cairn_dir_unexported=True,
+                                cairn_dir_retained=None,
+                                cairn_dir_array=True,
+                            )
+                        elif export_removed:
+                            retained = (
+                                value_redirected
+                                if direct_assignment or persistent_attribute
+                                else _cairn_dir_shell_scope(state)
+                            )
+                            state = state._replace(
+                                redirected=False,
+                                scope_uncertain=False,
+                                cairn_dir_exported=False,
+                                cairn_dir_unexported=True,
+                                cairn_dir_retained=retained,
+                            )
+                        elif export_added:
+                            retained = (
+                                redirected
+                                if direct_assignment or persistent_attribute
+                                else _cairn_dir_shell_scope(state)
+                            )
+                            state = state._replace(
+                                redirected=retained is True,
+                                scope_uncertain=retained is None,
+                                cairn_dir_exported=True,
+                                cairn_dir_unexported=False,
+                                cairn_dir_retained=None,
+                            )
+                        elif state.cairn_dir_exported:
+                            state = state._replace(
+                                redirected=redirected is True,
+                                scope_uncertain=redirected is None,
+                                cairn_dir_exported=True,
+                                cairn_dir_unexported=False,
+                                cairn_dir_retained=None,
+                            )
+                        else:
+                            state = state._replace(
+                                redirected=False,
+                                scope_uncertain=False,
+                                cairn_dir_exported=False,
+                                cairn_dir_unexported=True,
+                                cairn_dir_retained=redirected,
+                            )
+                    else:
+                        state = state._replace(scope_uncertain=True)
+                if (
+                    readonly_declaration
+                    and names_cairn_dir
+                    and persistent_scope
+                    and not command_local_mutation
+                ):
+                    state = state._replace(cairn_dir_readonly=True)
+                    if not unconditional:
+                        state = state._replace(scope_uncertain=True)
+                if nameref_declaration and persistent_scope and not command_local_mutation:
+                    refs: set[tuple[str, str]] = set()
+                    cairn_dir_ref = False
+                    for item in words[1:]:
+                        ref, separator, value = _unquote(item).partition("=")
+                        if (
+                            separator
+                            and VARIABLE_NAME.fullmatch(ref)
+                            and VARIABLE_NAME.fullmatch(value)
+                        ):
+                            if ref == "CAIRN_DIR":
+                                cairn_dir_ref = True
+                            else:
+                                refs.add((ref, value))
+                    state = state._replace(
+                        cairn_dir_refs=state.cairn_dir_refs | frozenset(refs)
+                    )
+                    if cairn_dir_ref:
+                        state = state._replace(scope_uncertain=True)
+                if (
+                    name == "unset"
+                    and "CAIRN_DIR" in words[1:]
+                    and persistent_scope
+                    and not command_local_mutation
+                    and not state.cairn_dir_readonly
+                ):
+                    if unconditional:
+                        state = state._replace(
+                            redirected=False,
+                            scope_uncertain=True,
+                            cairn_dir_exported=False,
+                            cairn_dir_unexported=False,
+                            cairn_dir_retained=None,
+                            cairn_dir_array=False,
+                        )
+                    else:
+                        state = state._replace(scope_uncertain=True)
                 setting = _errexit_option(words)
                 if name == "set" and setting is not None:
                     if unconditional:
-                        errexit = setting
-                        errexit_uncertain = False
+                        state = state._replace(
+                            errexit=setting, errexit_uncertain=False
+                        )
                     else:
-                        errexit_uncertain = True
+                        state = state._replace(errexit_uncertain=True)
                         uncertain = True
-                        control_flow = True
+                        state = state._replace(control_flow=True)
                     if setting:
-                        uncertain = True
-                        control_flow = True
+                        state = state._replace(control_flow=True)
                 if name in {"exit", "logout"} and unconditional:
-                    terminated = True
+                    state = state._replace(terminated=True)
                 elif name in {"cd", "pushd", "popd"}:
-                    directory_changed = True
+                    state = state._replace(directory_changed=True)
                 elif (
                     name == "false"
-                    and errexit
-                    and not errexit_uncertain
+                    and state.errexit
+                    and not state.errexit_uncertain
                     and unconditional
-                    and not shell_control
+                    and not negated
+                    and not state.shell_control
                 ):
-                    terminated = True
+                    state = state._replace(terminated=True)
                 elif (
                     words
-                    and errexit
-                    and not errexit_uncertain
+                    and state.errexit
+                    and not state.errexit_uncertain
                     and unconditional
-                    and not shell_control
-                    and name != "set"
+                    and not negated
+                    and not state.shell_control
+                    and name not in {"eval", "set"}
                     and _save_index(words) is None
                 ):
-                    errexit_uncertain = True
+                    state = state._replace(errexit_uncertain=True, control_flow=True)
                     uncertain = True
-                    control_flow = True
                 elif name in SHELL_CONTROL_WORDS:
                     uncertain = True
-                    control_flow = True
-                    shell_control = shell_control or name not in {
-                        "exec",
-                        "exit",
-                        "logout",
-                        "return",
-                        "time",
-                    }
+                    state = state._replace(
+                        control_flow=True,
+                        shell_control=state.shell_control
+                        or name not in {"exec", "exit", "logout", "return", "time"},
+                    )
                     if _save_index(words[1:]) is not None:
                         possible_save = True
                 elif words and _expands(words[0]):
@@ -713,31 +1085,87 @@ def _bash_save(
                                 lastpipe_uncertain=nested_lastpipe,
                             )
                     elif name == "eval":
-                        if errexit_uncertain or any(
-                            _expands(item) for item in words[1:]
+                        eval_words = words[1:]
+                        if eval_words and _unquote(eval_words[0]) == "--":
+                            eval_words = eval_words[1:]
+                        if state.errexit_uncertain or any(
+                            _expands(item) for item in eval_words
                         ):
                             saved = None
                         else:
-                            saved = _bash_save(
-                                " ".join(_unquote(item) for item in words[1:]),
-                                errexit=errexit,
+                            eval_state = state
+                            if local_cairn_scope and not state.cairn_dir_readonly:
+                                eval_state = state._replace(
+                                    redirected=local_redirected is True,
+                                    scope_uncertain=local_scope_uncertain,
+                                    cairn_dir_exported=True,
+                                    cairn_dir_unexported=False,
+                                    cairn_dir_retained=None,
+                                )
+                            analysis = _bash_analysis(
+                                " ".join(_unquote(item) for item in eval_words),
+                                state=eval_state,
+                                depth=depth + 1,
                             )
+                            saved = analysis.saved
+                            if unconditional and persistent_scope:
+                                if saved is None:
+                                    state = state._replace(
+                                        scope_uncertain=True,
+                                        errexit_uncertain=True,
+                                        directory_changed=True,
+                                        control_flow=True,
+                                    )
+                                elif local_cairn_scope and not state.cairn_dir_readonly:
+                                    state = analysis.state._replace(
+                                        redirected=state.redirected,
+                                        scope_uncertain=state.scope_uncertain,
+                                        cairn_dir_readonly=state.cairn_dir_readonly,
+                                        cairn_dir_refs=state.cairn_dir_refs,
+                                        cairn_dir_exported=state.cairn_dir_exported,
+                                        cairn_dir_unexported=state.cairn_dir_unexported,
+                                        cairn_dir_retained=state.cairn_dir_retained,
+                                        cairn_dir_array=state.cairn_dir_array,
+                                    )
+                                else:
+                                    state = analysis.state
+                            elif (
+                                conditional or any(value for _, value, _ in groups)
+                            ) and analysis.state != eval_state:
+                                state = state._replace(
+                                    scope_uncertain=True,
+                                    errexit_uncertain=True,
+                                    directory_changed=True,
+                                    control_flow=True,
+                                )
+                                uncertain = True
                     else:
                         saved = _save_segment(words)
                     substitution_save = _substitution_may_save(words)
-                    if words and any(
-                        _is_cairn_dir_assignment(token) for token in assignments
+                    if (
+                        words
+                        and any(
+                            _is_cairn_dir_assignment(token) for token in assignments
+                        )
+                        and not state.cairn_dir_readonly
                     ):
                         effective_redirected = local_redirected
                         effective_scope_uncertain = (
-                            local_scope_uncertain or lastpipe_uncertain
+                            local_scope_uncertain or state.lastpipe_uncertain
                         )
                     else:
-                        effective_redirected = root_redirected
-                        effective_scope_uncertain = scope_uncertain or lastpipe_uncertain
-                    if saved is not False and effective_scope_uncertain:
+                        effective_redirected = state.redirected
+                        effective_scope_uncertain = (
+                            state.scope_uncertain or state.lastpipe_uncertain
+                        )
+                    if name != "eval" and saved is not False and effective_scope_uncertain:
                         saved = None
-                    elif saved is True and effective_redirected or saved is None and effective_redirected and not substitution_save:
+                    elif name != "eval" and (
+                        saved is True and effective_redirected
+                        or saved is None
+                        and effective_redirected
+                        and not substitution_save
+                    ):
                         saved = False
                     if substitution_save:
                         uncertain = True
@@ -755,8 +1183,8 @@ def _bash_save(
                     elif saved is True:
                         inherited_conditional = any(value for _, value, _ in groups)
                         if (
-                            control_flow
-                            or directory_changed
+                            state.control_flow
+                            or state.directory_changed
                             or conditional
                             or inherited_conditional
                         ):
@@ -765,11 +1193,9 @@ def _bash_save(
                             definite_save = True
             if closing_group:
                 _, conditional, _ = groups.pop()
-                saved_root, saved_uncertainty, saved_lastpipe = scope_stack.pop()
+                saved_state = scope_stack.pop()
                 if isolated_group:
-                    root_redirected = saved_root
-                    scope_uncertain = saved_uncertainty
-                    lastpipe_uncertain = saved_lastpipe
+                    state = saved_state
                 pipeline = False
             elif token in {"&&", "||"}:
                 conditional = True
@@ -779,19 +1205,28 @@ def _bash_save(
             if token in {"|", "|&"}:
                 pipeline = True
             segment = []
-            if terminated:
+            if state.terminated:
                 break
         else:
             segment.append(token)
-    if terminated:
-        return None if possible_save else definite_save
+    if state.terminated:
+        return _BashAnalysis(None if possible_save else definite_save, state)
     if groups:
-        return None
+        return _BashAnalysis(None, state)
     if definite_save and not uncertain:
-        return True
+        return _BashAnalysis(True, state)
     if definite_non_project and not definite_save and not possible_save:
-        return False
-    return None if possible_save or uncertain or definite_save else False
+        return _BashAnalysis(False, state)
+    saved = None if possible_save or uncertain or definite_save else False
+    return _BashAnalysis(saved, state)
+
+
+def _bash_save(
+    command: str, *, errexit: bool = False, lastpipe_uncertain: bool = False
+) -> bool | None:
+    return _bash_analysis(
+        command, errexit=errexit, lastpipe_uncertain=lastpipe_uncertain
+    ).saved
 
 
 def _transcript_save(value: object, offset: int | None = None) -> bool | None:

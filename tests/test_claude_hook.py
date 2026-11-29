@@ -423,9 +423,9 @@ def test_bash_save_does_not_leak_conditional_scope_assignments(hook, command):
     ("command", "expected"),
     [
         ("! export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
-        ("! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        ("! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", True),
         ("! ! export CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
-        ("! ! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", False),
+        ("! ! CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y", True),
         (
             (
                 "export CAIRN_DIR=/tmp/cairn-review-other; "
@@ -557,6 +557,372 @@ def test_bash_save_keeps_lastpipe_uncertainty_with_local_cairn_dir(hook, tmp_pat
     )
     command = f"bash -O lastpipe -c '{nested_command}'"
     assert hook._bash_save(command) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("CAIRN_DIR+=/tmp/cairn-review-other; cairn save --body y", True),
+        (
+            "declare CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            "typeset CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            "declare -r CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            "declare -i CAIRN_DIR=; cairn save --body y",
+            True,
+        ),
+        (
+            "declare -A CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            ("declare CAIRN_DIR=/tmp/cairn-review-other; export CAIRN_DIR; "
+             "cairn save --body y"),
+            False,
+        ),
+        (
+            ("declare -A CAIRN_DIR=/tmp/cairn-review-other; export CAIRN_DIR; "
+             "cairn save --body y"),
+            True,
+        ),
+        (
+            ("declare CAIRN_DIR=/tmp/cairn-review-other; declare -a CAIRN_DIR; "
+             "export CAIRN_DIR; cairn save --body y"),
+            True,
+        ),
+        (
+            ("declare CAIRN_DIR=/tmp/cairn-review-other; typeset -A CAIRN_DIR; "
+             "export CAIRN_DIR; cairn save --body y"),
+            True,
+        ),
+        (
+            "CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare CAIRN_DIR=; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            "printf -v CAIRN_DIR /tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            "printf -v CAIRN_DIR '%s' /tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            "printf -vCAIRN_DIR /tmp/cairn-review-other; cairn save --body y",
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=; printf -vCAIRN_DIR /tmp/cairn-review-other; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare +x CAIRN_DIR; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; typeset +x CAIRN_DIR; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; export -n CAIRN_DIR; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; readonly CAIRN_DIR; "
+            "declare CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; readonly CAIRN_DIR; "
+            "typeset CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+            "CAIRN_DIR=/tmp/cairn-review-project declare CAIRN_DIR=; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=; declare -n ref=CAIRN_DIR; "
+            "printf -v ref '%s' /tmp/cairn-review-other; cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; export -n CAIRN_DIR; "
+            "export CAIRN_DIR; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare +x CAIRN_DIR; "
+            "export CAIRN_DIR; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare -r CAIRN_DIR; "
+            "declare CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; typeset -r CAIRN_DIR; "
+            "typeset CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare -rx CAIRN_DIR; "
+            "declare CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+            "eval 'declare -r CAIRN_DIR'; declare CAIRN_DIR=; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare -i CAIRN_DIR=; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare -n CAIRN_DIR=.cairn; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; declare -n ref=CAIRN_DIR; "
+            "declare -n alias=ref; printf -v alias '%s' /tmp/cairn-review-other; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+            "declare -nx ref=CAIRN_DIR; "
+            "printf -v ref '%s' /tmp/cairn-review-other; cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; export -- -n CAIRN_DIR; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=; "
+            "CAIRN_DIR=/tmp/cairn-review-other printf -v CAIRN_DIR '%s' "
+            "/tmp/cairn-review-other; cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; readonly +x CAIRN_DIR=; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("readonly -x CAIRN_DIR; "
+             "CAIRN_DIR=/tmp/cairn-review-other cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+             "CAIRN_DIR= export -n CAIRN_DIR; cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+             "CAIRN_DIR= readonly FOO; cairn save --body y"),
+            False,
+        ),
+        (
+            "CAIRN_DIR=/tmp/cairn-review-other readonly FOO; cairn save --body y",
+            True,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; readonly CAIRN_DIR; "
+            "CAIRN_DIR=.cairn cairn save --body y"),
+            False,
+        ),
+        (
+            ("printf x | printf -v CAIRN_DIR /tmp/cairn-review-other; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("false && printf -v CAIRN_DIR /tmp/cairn-review-other; "
+            "cairn save --body y"),
+            None,
+        ),
+    ],
+)
+def test_bash_save_tracks_additional_scope_mutations(hook, command, expected):
+    assert hook._bash_save(command) is expected
+
+
+def test_bash_save_honors_initial_exported_scope(hook, monkeypatch):
+    monkeypatch.setenv("CAIRN_DIR", "/tmp/cairn-review-other")
+    assert (
+        hook._bash_save("declare CAIRN_DIR=/tmp/cairn-review-other; cairn save --body y")
+        is False
+    )
+    assert hook._bash_save("declare CAIRN_DIR=; cairn save --body y") is True
+    assert hook._bash_save("declare +x CAIRN_DIR; cairn save --body y") is True
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "CAIRN_DIR=.cairn readonly CAIRN_DIR",
+        "CAIRN_DIR=.cairn declare -r CAIRN_DIR",
+        "CAIRN_DIR=.cairn declare -x CAIRN_DIR",
+        "CAIRN_DIR=.cairn export CAIRN_DIR",
+        "CAIRN_DIR=.cairn declare -r CAIRN_DIR=",
+        "readonly +x CAIRN_DIR=.cairn",
+    ],
+)
+def test_bash_save_persists_temporary_attribute_assignments(
+    hook, tmp_path, monkeypatch, mutation
+):
+    monkeypatch.chdir(tmp_path)
+    command = (
+        "export CAIRN_DIR=/tmp/cairn-review-other; "
+        f"{mutation}; cairn save --body y"
+    )
+    assert hook._bash_save(command) is True
+
+
+def test_bash_save_restores_scope_attributes_after_temporary_eval(
+    hook, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    command = (
+        "export CAIRN_DIR=/tmp/cairn-review-other; "
+        "CAIRN_DIR=.cairn eval 'readonly CAIRN_DIR'; "
+        "export CAIRN_DIR=.cairn; cairn save --body y"
+    )
+    assert hook._bash_save(command) is True
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        (
+            "eval 'export CAIRN_DIR=/tmp/cairn-review-other'; cairn save --body y",
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; eval 'unset CAIRN_DIR'; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("eval 'export CAIRN_DIR=/tmp/cairn-review-other'; "
+            "eval 'cairn save --body y'"),
+            False,
+        ),
+        ("eval 'cd /tmp'; cairn save --body y", None),
+        ("set -e; eval 'false'; cairn save --body y", False),
+        ("eval 'set -e'; false; cairn save --body y", False),
+        ("eval 'exit 0'; cairn save --body y", False),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; eval 'export CAIRN_DIR='; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("printf x | eval 'export CAIRN_DIR=/tmp/cairn-review-other'; "
+            "cairn save --body y"),
+            True,
+        ),
+        (
+            ("false && eval 'export CAIRN_DIR=/tmp/cairn-review-other'; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("eval 'export CAIRN_DIR=/tmp/cairn-review-other; ('; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("eval 'export CAIRN_DIR=/tmp/cairn-review-other' && true; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("eval 'export CAIRN_DIR=/tmp/cairn-review-other' || true; "
+            "cairn save --body y"),
+            False,
+        ),
+        ("eval 'set -e' || false; false; cairn save --body y", False),
+        (
+            ("eval -- 'export CAIRN_DIR=/tmp/cairn-review-other'; "
+            "cairn save --body y"),
+            False,
+        ),
+        ("eval -- 'cairn save --body y'", True),
+        (
+            ("command -p eval 'export CAIRN_DIR=/tmp/cairn-review-other'; "
+            "cairn save --body y"),
+            False,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+            "CAIRN_DIR=/tmp/cairn-review-project eval 'export CAIRN_DIR='; "
+            "cairn save --body y"),
+            False,
+        ),
+        ("set -e; eval '! false'; cairn save --body y", None),
+        (
+            "shopt -s lastpipe; printf x | eval 'exit 0'; cairn save --body y",
+            None,
+        ),
+        (
+            ("shopt -s lastpipe; printf x | eval 'set -e'; false; "
+            "cairn save --body y"),
+            None,
+        ),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; "
+            "eval 'CAIRN_DIR= cairn save --body y'"),
+            True,
+        ),
+        ("CAIRN_DIR= eval 'exit 0'; cairn save --body y", False),
+        ("CAIRN_DIR=/tmp/cairn-review-other eval 'exit 0'; cairn save --body y", False),
+        ("CAIRN_DIR=/tmp/cairn-review-other eval 'cd /tmp'; cairn save --body y", None),
+        ("CAIRN_DIR= eval 'set -e'; false; cairn save --body y", False),
+        (
+            ("export CAIRN_DIR=/tmp/cairn-review-other; readonly CAIRN_DIR; "
+            "CAIRN_DIR=.cairn eval 'cairn save --body y'"),
+            False,
+        ),
+        (
+            ("false && CAIRN_DIR= eval 'exit 0'; cairn save --body y"),
+            None,
+        ),
+        ("eval '$CMD'; cairn save --body y", None),
+    ],
+)
+def test_bash_save_propagates_literal_eval_state(hook, command, expected):
+    assert hook._bash_save(command) is expected
+
+
+def test_bash_save_bounds_literal_eval_recursion(hook):
+    assert hook._bash_save("eval " * 100 + "false") is None
 
 
 @pytest.mark.parametrize(

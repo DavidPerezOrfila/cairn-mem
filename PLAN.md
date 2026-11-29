@@ -543,10 +543,12 @@ Status 2026-11-29: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0
 hardening) passes its regression suite and quality gates on
 `fix/bash-save-attribution-shell-semantics`. Step 1 (`.cairn` scope comparison and
 conditional/subshell/pipeline/background isolation) is approved by both independent
-reviews; steps 2 and 3 remain pending, so the branch is not merge-ready.
+reviews. Step 2 (exported mutations and literal `eval` state) is implemented, green and
+approved by both final independent reviews. Step 3 remains pending, so the branch is not
+merge-ready.
 The published 0.18.0 baseline was 95.22 % (2,258 statements, 108 missed) with
-646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 94.68 % (2,781
-statements, 148 missed) with 809 passed, 11 skipped and 4 xfailed. CI enforces
+646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 95 % (2,930
+statements, 154 missed) with 890 passed, 11 skipped and 4 xfailed. CI enforces
 `fail_under = 80` in all six matrix cells without exclusions. The `bench/ab.py`
 temporary-directory debt is closed. The whole-repo audit of 2026-11-28 landed S30, S31,
 S33 and S34 (#101-#104); S32 (multi-session `Stop` hooks) is not started. Findings and
@@ -566,14 +568,18 @@ delta. Any false project result can suppress another session's needed nudge. Ste
 fixed the `.cairn` comparison and conditional/subshell/pipeline/background isolation,
 including nested groups, asynchronous AND/OR lists, repeated negation, and conservative
 `lastpipe` handling; independent `lastpipe` uncertainty also survives command-local
-`CAIRN_DIR` overrides. Both final independent reviews approve step 1 with no in-scope
-HIGH/CRITICAL finding. Three deferred HIGH cases remain (`+=`, plain `declare`, and
-`printf -v` mutations; literal `eval`; and `uv run --directory`), plus one MEDIUM in
-nested `-e` reachability for subshell option isolation, `pipefail`, and invalid `set`.
+`CAIRN_DIR` overrides. Step 2 tracks `+=`, `declare`/`typeset`, shell-only versus exported
+values and arrays, attached and chained nameref `printf -v`, retained export values,
+integer declarations, `readonly` failures and temporary attribute persistence, and
+propagates immutable state through literal `eval` (including `--`, `command -p`, AND/OR
+lists, command-local overrides, and a recursion bound). Both final independent reviews
+approve steps 1 and 2 with no in-scope HIGH/CRITICAL finding. Step 3
+(`uv run --directory`) and one MEDIUM in nested `-e`
+reachability for subshell option isolation, `pipefail`, and invalid `set` remain pending.
 A separate masked-save-exit-status HIGH is pre-existing in `HEAD` and outside this slice.
 A fresh wheel/sdist build was verified byte-for-byte against the source hook
-(`sha256 c5006859c4ad43ad0393e2b74b1b4d022052df91505c87199efde9f34734a78e`,
-0 CR bytes).
+(`sha256 98579da89c88fdb96deb2cdec7fd0a308e2b8d9cb58ba2d4bf15194f87c4824e`,
+0 CR bytes); an isolated wheel install reports `cairn 0.18.0`.
 
 ### Minors
 

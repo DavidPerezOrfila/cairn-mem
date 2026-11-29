@@ -10,7 +10,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (824 cases: 809 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (905 cases: 890 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -267,8 +267,13 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   line continuations, recognizes escaped options, simple groups, `bash -c`/`sh -c`
   (including `.exe`, `--rcfile` and `-s`), `builtin`/`command`/literal `eval`, persistent
   versus command-local `CAIRN_DIR` (project data is `<repo>/.cairn`; conditional,
-  subshell, pipeline and background assignments do not leak), save-bearing substitutions,
-  unconditional `exit`, `pushd`/`popd`, and `errexit` termination. Adjacent quote
+  subshell, pipeline and background assignments do not leak), `+=`, `declare`/`typeset`,
+  `printf -v` (including attached targets and nameref chains), shell-only versus exported
+  values, arrays, retained export values, integer declarations, `readonly` failures and
+  temporary attribute persistence, save-bearing substitutions, unconditional `exit`,
+  `pushd`/`popd`, and `errexit`
+  termination. Literal `eval` propagates immutable shell state, accepts `--` and
+  `command -p`, and has a recursion bound. Adjacent quote
   fragments, unquoted brace/glob expansion, plausible save substitutions, arithmetic,
   shell control flow, conditional saves, and project saves after a prior `cd` remain
   ambiguous. The project-event delta is the fallback; a recognized definite

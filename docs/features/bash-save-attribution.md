@@ -14,8 +14,11 @@ semantics differ from the transcript tokenization.
   without executing transcript commands.
 - Keep a tri-state result: project save, non-project save, or ambiguous.
 - Model `builtin`, `command`, literal `eval`, persistent versus command-local
-  `CAIRN_DIR`, save-bearing substitutions, unconditional `exit`, `pushd`/`popd`, and
-  `errexit` state without executing transcript commands.
+  `CAIRN_DIR`, `+=`, `declare`/`typeset`, `printf -v` (attached targets and namerefs),
+  export removal, `readonly`, save-bearing substitutions, unconditional `exit`,
+  `pushd`/`popd`, and `errexit` state without executing transcript commands.
+- Propagate literal `eval` state through AND/OR lists and command-local overrides,
+  accept `eval --` and `command -p eval`, and bound recursive evaluation.
 - Treat adjacent quote fragments, unquoted brace/glob expansion, plausible save
   substitutions, arithmetic, shell control structures, and conditional `&&`/`||` saves
   as ambiguous.
@@ -35,8 +38,8 @@ semantics differ from the transcript tokenization.
 - [x] Without a project event, an ambiguous save still nudges.
 - [x] Malformed shell quoting is ambiguous, not a false negative.
 - [x] Runnable suite, coverage gate, lint, and types pass.
-- [ ] Final independent review has no HIGH findings.
-- [ ] Security verification has no open false project-attribution findings.
+- [x] Final independent review has no HIGH findings.
+- [x] Security verification has no open false project-attribution findings.
 - [x] Wheel/sdist byte parity is reverified for the final source.
 
 ## Evidence
@@ -49,21 +52,33 @@ semantics differ from the transcript tokenization.
   data-directory and scope-isolation fix, 12 before the compound/negated/`lastpipe`
   fix, 8 before the nested-pipeline/asynchronous-list fix, and 1 before the final
   command-local/`lastpipe` uncertainty merge.
-- Focused Claude Code hook suite: 252 passed.
-- Full suite: 809 passed, 11 skipped, 4 xfailed, 0 failed; 2,781 statements, 148 missed,
-  94.68 %; the hook is 94 % (723 statements, 40 missed). `fail_under = 80` reached.
+- Step 2 review regressions: 12 intended RED failures before the first corrections;
+  the expanded security set had 17 intended RED failures (296 passed), followed by
+  6 temporary-attribute failures, 1 eval-scope-restoration failure, and a final set of
+  14 failures (316 passed). Bash probes confirmed that `readonly +x CAIRN_DIR=` fails
+  but still applies the empty assignment, and that clean-shell declarations and
+  `printf -v` create unexported variables; three incorrect `printf -v` expectations
+  were corrected. The initial exported-environment test also encoded a wrong empty
+  assignment expectation, so it is not counted as valid RED evidence. Bare array
+  conversion then produced 2 intended RED failures (41 passed).
+- Focused Claude Code hook suite: 333 passed.
+- Full suite: 890 passed, 11 skipped, 4 xfailed, 0 failed; 2,930 statements, 154 missed,
+  95 %; the hook is 95 % (872 statements, 47 missed). `fail_under = 80` reached.
 - `ruff check src tests bench`, `mypy src`, and `git diff --check` pass.
-- The coverage run emitted 495 `ResourceWarning`s for unclosed SQLite connections in
-  existing store tests; no test failed.
-- Final independent code review: **APPROVE**, no in-scope HIGH/CRITICAL finding.
-- Final independent security review: **APPROVE**, no in-scope false project-attribution
-  finding remains. Three deferred HIGH cases remain (`+=`, plain `declare`, and
-  `printf -v` mutations; literal `eval`; and `uv run --directory`), plus one MEDIUM in
-  nested `-e` reachability for subshell option isolation, `pipefail`, and invalid `set`.
-  A separate masked-save-exit-status HIGH is pre-existing in `HEAD` and outside this slice.
-- `python bench/bench_cli.py --reps 20` failed the existing search/save SLOs at 1k and
-  10k rows. No before/after baseline was collected, so the cause is not attributed.
-- Fresh wheel and sdist builds match the source hook byte-for-byte:
-  `sha256 c5006859c4ad43ad0393e2b74b1b4d022052df91505c87199efde9f34734a78e`;
-  the source has 0 CR bytes. An isolated wheel install reports `cairn 0.18.0`.
-  No push was made.
+- The coverage run completed without test failures; existing store tests emit
+  `ResourceWarning`s for unclosed SQLite connections.
+- Step 1 and step 2 final independent code and security reviews: **APPROVE**, no
+  in-scope HIGH/CRITICAL finding. Step 3 (`uv run --directory`) and one MEDIUM in
+  nested `-e` reachability for subshell option isolation, `pipefail`, and invalid `set`
+  remain pending. A separate masked-save-exit-status HIGH is pre-existing in `HEAD`
+  and outside these slices.
+- `python bench/bench_cli.py --reps 20 --json` exits 1 on both `HEAD` and step 2.
+  `HEAD` search/save p95 is 373.9/459.8 ms at 1k and 341.6/412.6 ms at 10k; step 2 is
+  305.6/558.7 ms and 291.2/271.5 ms. The step-2 1k save exceeds the 500 ms SLO. This
+  benchmark does not exercise the changed hook asset, so the difference is not
+  attributed to this slice and no unrelated tuning is included.
+- Fresh wheel and sdist builds in a temporary output directory match the source hook
+  byte-for-byte:
+  `sha256 98579da89c88fdb96deb2cdec7fd0a308e2b8d9cb58ba2d4bf15194f87c4824e`;
+  the source has 0 CR bytes. An isolated wheel install reports `cairn 0.18.0` and
+  preserves the same hook hash. No push was made.
