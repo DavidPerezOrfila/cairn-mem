@@ -205,7 +205,7 @@ def test_save_segment_recognizes_only_project_saves(hook, tokens, expected):
             None,
         ),
         ("set -e; cairn save --kind fact --title x --body y --personal", False),
-        ("set -e; set +e; false; cairn save --kind fact --title x --body y", None),
+        ("set -e; set +e; false; cairn save --kind fact --title x --body y", True),
         ("false && set -e; false; cairn save --kind fact --title x --body y", None),
         (
             (
@@ -886,7 +886,7 @@ def test_bash_save_restores_scope_attributes_after_temporary_eval(
             "cairn save --body y"),
             False,
         ),
-        ("set -e; eval '! false'; cairn save --body y", None),
+        ("set -e; eval '! false'; cairn save --body y", True),
         (
             "shopt -s lastpipe; printf x | eval 'exit 0'; cairn save --body y",
             None,
@@ -939,6 +939,228 @@ def test_bash_save_bounds_literal_eval_recursion(hook):
 )
 def test_bash_save_treats_any_prior_cd_as_ambiguous(hook, command):
     assert hook._bash_save(command) is None
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("uv --directory . run cairn save --body y", True),
+        ("uv run --directory . cairn save --body y", True),
+        ("uv run --directory=. cairn save --body y", True),
+        ("uv run --directory . -- cairn save --body y", True),
+        ("uv run --directory sub cairn save --body y", True),
+        ("uv run --directory {project} cairn save --body y", True),
+        ("UV_WORKING_DIR=. uv run cairn save --body y", True),
+        ("UV_WORKING_DIR=sub uv run cairn save --body y", True),
+        ("uv --directory {outside} run cairn save --body y", False),
+        ("uv run --directory {outside} cairn save --body y", False),
+        ("uv run --directory={outside} cairn save --body y", False),
+        ("UV_WORKING_DIR={outside} uv run cairn save --body y", False),
+        ("uv run --directory . cairn save --personal", False),
+        ("uv run --directory {outside} cairn save --personal", False),
+        ('uv run --directory "$TARGET" cairn save --body y', None),
+        ('uv --directory "$TARGET" run cairn save --body y', None),
+        ('UV_WORKING_DIR="$TARGET" uv run cairn save --body y', None),
+        ("uv run --directory", None),
+    ],
+)
+def test_bash_save_handles_uv_working_directory(
+    hook, tmp_path, monkeypatch, template, expected
+):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "sub").mkdir()
+    command = template.format(
+        project=shlex.quote(tmp_path.as_posix()),
+        outside=shlex.quote((tmp_path.parent / f"{tmp_path.name}-outside").as_posix()),
+    )
+    assert hook._bash_save(command) is expected
+
+
+def test_bash_save_uv_command_line_directory_overrides_environment(
+    hook, tmp_path, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    outside = shlex.quote((tmp_path.parent / f"{tmp_path.name}-outside").as_posix())
+    monkeypatch.setenv("UV_WORKING_DIR", outside)
+    assert hook._bash_save("uv run --directory . cairn save --body y") is True
+    assert hook._bash_save("uv run cairn save --body y") is False
+    monkeypatch.setenv("UV_WORKING_DIR", ".")
+    assert (
+        hook._bash_save(f"uv run --directory {outside} cairn save --body y") is False
+    )
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("export UV_WORKING_DIR={outside}; uv run cairn save --body y", False),
+        (
+            "UV_WORKING_DIR={outside}; export UV_WORKING_DIR; uv run cairn save",
+            False,
+        ),
+        ("declare -x UV_WORKING_DIR={outside}; uv run cairn save --body y", False),
+        ("export UV_WORKING_DIR={outside}; bash -c 'uv run cairn save'", False),
+        ("UV_WORKING_DIR={outside}; uv run cairn save --body y", True),
+        (
+            (
+                "export UV_WORKING_DIR={outside}; (export UV_WORKING_DIR=.); "
+                "uv run cairn save"
+            ),
+            False,
+        ),
+        (
+            (
+                "export UV_WORKING_DIR={outside}; {{ export UV_WORKING_DIR=.; }}; "
+                "uv run cairn save"
+            ),
+            True,
+        ),
+        (
+            (
+                "export UV_WORKING_DIR={outside}; export -n UV_WORKING_DIR; "
+                "uv run cairn save"
+            ),
+            True,
+        ),
+        ("UV_WORKING_DIR={outside} eval 'uv run cairn save'", False),
+        (
+            (
+                "UV_WORKING_DIR={outside} eval 'uv run cairn save'; "
+                "uv run cairn save"
+            ),
+            True,
+        ),
+        ("eval 'export UV_WORKING_DIR={outside}'; uv run cairn save", False),
+        (
+            (
+                "false || eval 'export UV_WORKING_DIR={outside}'; "
+                "uv run cairn save"
+            ),
+            None,
+        ),
+        (
+            (
+                "shopt -s lastpipe; printf x | export UV_WORKING_DIR={outside}; "
+                "uv run cairn save"
+            ),
+            None,
+        ),
+    ],
+)
+def test_bash_save_tracks_persistent_uv_working_directory(
+    hook, tmp_path, monkeypatch, template, expected
+):
+    monkeypatch.chdir(tmp_path)
+    command = template.format(
+        outside=shlex.quote((tmp_path.parent / f"{tmp_path.name}-outside").as_posix())
+    )
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "uv run --directory {outside} true; cairn save --body y",
+        "uv run --directory {outside} true | cat; cairn save --body y",
+        "uv run --directory {outside} true & cairn save --body y",
+        "(uv run --directory {outside} true); cairn save --body y",
+        "uv run --directory {outside} cairn save; cairn save --body y",
+        "uv run --directory . cairn save; uv run --directory {outside} cairn save",
+        "uv run --directory {outside} true || cairn save --personal; cairn save",
+    ],
+)
+def test_bash_save_uv_directory_does_not_leak_to_parent(
+    hook, tmp_path, monkeypatch, template
+):
+    monkeypatch.chdir(tmp_path)
+    command = template.format(outside=shlex.quote((tmp_path.parent / f"{tmp_path.name}-outside").as_posix()))
+    assert hook._bash_save(command) is True
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("bash -c 'uv run --directory . cairn save --body y'", True),
+        ("bash -c 'uv run --directory {outside} cairn save --body y'", False),
+        ("UV_WORKING_DIR={outside} bash -c 'uv run cairn save --body y'", False),
+        ("UV_WORKING_DIR=. bash -c 'uv run cairn save --body y'", True),
+        (
+            "sh -c 'UV_WORKING_DIR={outside} uv run cairn save; cairn save'",
+            True,
+        ),
+    ],
+)
+def test_bash_save_uv_directory_inside_nested_shell(
+    hook, tmp_path, monkeypatch, command, expected
+):
+    monkeypatch.chdir(tmp_path)
+    command = command.format(outside=shlex.quote((tmp_path.parent / f"{tmp_path.name}-outside").as_posix()))
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("(set -e); false; cairn save --body y", True),
+        ("{ set -e; }; false; cairn save --body y", False),
+        ("set -e; (set +e); false; cairn save --body y", False),
+        ("set -e; { set +e; }; false; cairn save --body y", True),
+        ("set -e; (set -o pipefail); false | true; cairn save --body y", True),
+        ("set -e; { set -o pipefail; }; false | true; cairn save --body y", False),
+        ("set -e -o pipefail; (set +o pipefail); false | true; cairn save", False),
+        ("set -e -o pipefail; { set +o pipefail; }; false | true; cairn save", True),
+        ("set -e; (set +e; false); cairn save --body y", False),
+        ("set -e; (set +e; true); cairn save --body y", True),
+        ("set -e; { set +e; false; }; cairn save --body y", True),
+    ],
+)
+def test_bash_save_isolates_nested_errexit_and_pipefail_options(
+    hook, command, expected
+):
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("set -e; false | true; cairn save --body y", True),
+        ("set -e; true | false; cairn save --body y", False),
+        ("set -e -o pipefail; false | true; cairn save --body y", False),
+        ("set -e -o pipefail; true | false; cairn save --body y", False),
+        ("set -e +o pipefail; false | true; cairn save --body y", True),
+        ("set -e; ! false | true; cairn save --body y", True),
+        ("set -e; false | true && cairn save --body y", None),
+        ("set -e; false | unknown; cairn save --body y", None),
+        ("set -e; (false); cairn save --body y", False),
+        (
+            "set -e -o pipefail; (set +e; false) | true; cairn save --body y",
+            False,
+        ),
+        (
+            "set -e -o pipefail; (set +e; true) | true; cairn save --body y",
+            None,
+        ),
+        ("bash -e -o pipefail -c 'false | true; cairn save --body y'", False),
+        ("bash -e +o pipefail -c 'false | true; cairn save --body y'", True),
+    ],
+)
+def test_bash_save_tracks_errexit_pipeline_reachability(hook, command, expected):
+    assert hook._bash_save(command) is expected
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("set -e; set +e -z; false; cairn save --body y", False),
+        ("set +e; set -z -e; false; cairn save --body y", True),
+        ("set -e; set -o invalid; false; cairn save --body y", False),
+        ("set +e; set -o invalid; false; cairn save --body y", True),
+        ('set -e; set -"$OPTION"; false; cairn save --body y', None),
+        ("set -e; false && set +e -z; false; cairn save --body y", False),
+    ],
+)
+def test_bash_save_treats_invalid_set_options_conservatively(hook, command, expected):
+    assert hook._bash_save(command) is expected
 
 
 @pytest.mark.parametrize(

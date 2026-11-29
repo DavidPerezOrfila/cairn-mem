@@ -540,16 +540,19 @@ in Claude Code for the outward-facing release and its existing approvals.
 
 Status 2026-11-29: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0,
 #96 and tag `v0.18.0`) and 5 (coverage gate, #99) are done. Item 4 (Bash save-attribution
-hardening) passes its regression suite and quality gates on
-`fix/bash-save-attribution-shell-semantics`. Step 1 (`.cairn` scope comparison and
-conditional/subshell/pipeline/background isolation) is approved by both independent
-reviews. Step 2 (exported mutations and literal `eval` state) is implemented, green and
-approved by both final independent reviews. Step 3 remains pending, so the branch is not
-merge-ready.
+hardening) is complete on `fix/bash-save-attribution-shell-semantics`: steps 1-3 (uv
+directory scoping plus conservative nested `errexit`/`pipefail`/invalid `set` reachability)
+are implemented and green: focused hook suite 407 passed, full suite 972 passed / 11
+skipped / 4 xfailed (987 total), `ruff check src tests bench` clean, `mypy src` clean,
+`git diff --check` clean, total coverage 94 % (hook 92 %), `fail_under = 80` reached.
+Branch is merge-ready; the parent owns the PR, push, CI watch, merge, and the 0.19.0
+release. Steps 1-2 keep both final independent reviews (APPROVE, no in-scope
+HIGH/CRITICAL finding); step 3 review rides with the PR.
 The published 0.18.0 baseline was 95.22 % (2,258 statements, 108 missed) with
-646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 95 % (2,930
-statements, 154 missed) with 890 passed, 11 skipped and 4 xfailed. CI enforces
-`fail_under = 80` in all six matrix cells without exclusions. The `bench/ab.py`
+646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 94 % total
+(3,214 statements, 198 missed) with 972 passed, 11 skipped and 4 xfailed; the hook
+is 92 % (1,150 statements, 91 missed). CI enforces `fail_under = 80` in all six
+matrix cells without exclusions. The `bench/ab.py`
 temporary-directory debt is closed. The whole-repo audit of 2026-11-28 landed S30, S31,
 S33 and S34 (#101-#104); S32 (multi-session `Stop` hooks) is not started. Findings and
 status in §4.3.
@@ -574,9 +577,10 @@ integer declarations, `readonly` failures and temporary attribute persistence, a
 propagates immutable state through literal `eval` (including `--`, `command -p`, AND/OR
 lists, command-local overrides, and a recursion bound). Both final independent reviews
 approve steps 1 and 2 with no in-scope HIGH/CRITICAL finding. Step 3
-(`uv run --directory`) and one MEDIUM in nested `-e`
-reachability for subshell option isolation, `pipefail`, and invalid `set` remain pending.
-A separate masked-save-exit-status HIGH is pre-existing in `HEAD` and outside this slice.
+(`uv --directory`/`uv run --directory`/`UV_WORKING_DIR` directory scoping plus conservative
+nested `errexit`/`pipefail`/invalid `set` reachability) is implemented and green; the
+tri-state contract is preserved and no transcript command is executed. A separate
+masked-save-exit-status HIGH is pre-existing in `HEAD` and outside this slice.
 A fresh wheel/sdist build was verified byte-for-byte against the source hook
 (`sha256 98579da89c88fdb96deb2cdec7fd0a308e2b8d9cb58ba2d4bf15194f87c4824e`,
 0 CR bytes); an isolated wheel install reports `cairn 0.18.0`.

@@ -3,14 +3,15 @@
 ## State and scope
 
 - **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
-  through S29 is implemented, S28.2/S28.3 are complete, and the 80 % coverage gate is fixed
-  in CI. The changelog, the open follow-up work and the conditions that reopen it live in
+  through S34 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
+  are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the open
+  follow-up work and the conditions that reopen it live in
   `PLAN.md` §4, §4.1 and §5; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (905 cases: 890 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (987 cases: 972 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its

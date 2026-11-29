@@ -67,18 +67,25 @@ semantics differ from the transcript tokenization.
 - `ruff check src tests bench`, `mypy src`, and `git diff --check` pass.
 - The coverage run completed without test failures; existing store tests emit
   `ResourceWarning`s for unclosed SQLite connections.
+- Step 3 RED/GREEN: tests for `uv --directory`/`uv run --directory`/`UV_WORKING_DIR`
+  directory scoping and for nested `errexit`/`pipefail`/invalid `set` reachability were
+  written first and failed before each fix (parametrized cases in
+  `tests/test_claude_hook.py`); GREEN at the first full run and on every re-run.
 - Step 1 and step 2 final independent code and security reviews: **APPROVE**, no
-  in-scope HIGH/CRITICAL finding. Step 3 (`uv run --directory`) and one MEDIUM in
-  nested `-e` reachability for subshell option isolation, `pipefail`, and invalid `set`
-  remain pending. A separate masked-save-exit-status HIGH is pre-existing in `HEAD`
-  and outside these slices.
+  in-scope HIGH/CRITICAL finding. Step 3 is implemented and green; the tri-state
+  contract is preserved and no transcript command is executed. Its review travels with
+  the PR.
+- Focused Claude Code hook suite: 407 passed.
+- Full suite: 972 passed, 11 skipped, 4 xfailed, 0 failed (987 total); TOTAL
+  3,214 statements, 198 missed, 94 % coverage; the hook is 92 % (1,150 statements,
+  91 missed). `fail_under = 80` reached.
+- `ruff check src tests bench`, `mypy src`, and `git diff --check` pass.
 - `python bench/bench_cli.py --reps 20 --json` exits 1 on both `HEAD` and step 2.
   `HEAD` search/save p95 is 373.9/459.8 ms at 1k and 341.6/412.6 ms at 10k; step 2 is
   305.6/558.7 ms and 291.2/271.5 ms. The step-2 1k save exceeds the 500 ms SLO. This
   benchmark does not exercise the changed hook asset, so the difference is not
   attributed to this slice and no unrelated tuning is included.
 - Fresh wheel and sdist builds in a temporary output directory match the source hook
-  byte-for-byte:
-  `sha256 98579da89c88fdb96deb2cdec7fd0a308e2b8d9cb58ba2d4bf15194f87c4824e`;
-  the source has 0 CR bytes. An isolated wheel install reports `cairn 0.18.0` and
-  preserves the same hook hash. No push was made.
+  byte-for-byte: `sha256 8c7c9cf8b5053403859ca6dc749a618b29d03166803e28fbf202bd1d3bc3ed3e` for
+  the source hook, the wheel (`cairn_mem/assets/stop/claude_code.py`) and the sdist
+  (`cairn_mem-0.18.0/src/cairn_mem/assets/stop/claude_code.py`); the source has 0 CR bytes.

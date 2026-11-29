@@ -72,6 +72,37 @@ SHELL_CONTROL_WORDS = {
     "until",
     "while",
 }
+SET_SHORT_OPTIONS = frozenset("abefhkmnptuvxBCEHPT")
+SET_LONG_OPTIONS = frozenset(
+    {
+        "allexport",
+        "braceexpand",
+        "emacs",
+        "errexit",
+        "errtrace",
+        "functrace",
+        "hashall",
+        "histexpand",
+        "history",
+        "ignoreeof",
+        "interactive-comments",
+        "keyword",
+        "monitor",
+        "noclobber",
+        "noexec",
+        "noglob",
+        "nologin",
+        "notify",
+        "onecmd",
+        "physical",
+        "pipefail",
+        "posix",
+        "privileged",
+        "verbose",
+        "vi",
+        "xtrace",
+    }
+)
 
 
 class _BashState(NamedTuple):
@@ -80,6 +111,8 @@ class _BashState(NamedTuple):
     lastpipe_uncertain: bool = False
     errexit: bool = False
     errexit_uncertain: bool = False
+    pipefail: bool = False
+    pipefail_uncertain: bool = False
     directory_changed: bool = False
     terminated: bool = False
     control_flow: bool = False
@@ -90,6 +123,10 @@ class _BashState(NamedTuple):
     cairn_dir_unexported: bool = False
     cairn_dir_retained: bool | None = None
     cairn_dir_array: bool = False
+    uv_working_dir: str | None = None
+    uv_working_dir_uncertain: bool = False
+    uv_working_dir_exported: bool = False
+    uv_working_dir_readonly: bool = False
 
 
 class _BashAnalysis(NamedTuple):
@@ -151,6 +188,11 @@ def _is_cairn_dir_assignment(token: str) -> bool:
     return bool(separator) and name.removesuffix("+") == "CAIRN_DIR"
 
 
+def _is_uv_working_dir_assignment(token: str) -> bool:
+    name, separator, _ = _unquote(token).partition("=")
+    return bool(separator) and name.removesuffix("+") == "UV_WORKING_DIR"
+
+
 def _builtin_option_flags(tokens: list[str]) -> set[str]:
     flags: set[str] = set()
     for token in tokens:
@@ -192,6 +234,10 @@ def _cairn_dir_shell_scope(state: _BashState) -> bool | None:
     return state.redirected
 
 
+def _project_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
 def _cairn_dir_override(tokens: list[str]) -> bool | None:
     redirected: bool | None = False
     for token in tokens:
@@ -206,7 +252,7 @@ def _cairn_dir_override(tokens: list[str]) -> bool | None:
             redirected = None
         else:
             try:
-                root = Path(__file__).resolve().parents[2] / ".cairn"
+                root = _project_root() / ".cairn"
                 target = Path(_unquote(value)).expanduser().resolve()
             except (OSError, RuntimeError):
                 redirected = None
@@ -310,12 +356,118 @@ def _personal_option(tokens: list[str]) -> bool | None:
     return None if ambiguous else False
 
 
+def _directory_value(token: str) -> tuple[str | None, bool]:
+    if _expands(token):
+        return None, True
+    value = _unquote(token)
+    return (value, False) if value else (None, True)
+
+
+def _uv_run_command(tokens: list[str]) -> tuple[int, str | None, bool] | None:
+    if not tokens or _command_name(tokens[0]) != "uv":
+        return None
+    index = 1
+    directory: str | None = None
+    directory_uncertain = False
+    while index < len(tokens) and _unquote(tokens[index]) != "run":
+        option = _unquote(tokens[index])
+        if option == "--directory":
+            if index + 1 >= len(tokens):
+                return None
+            directory, directory_uncertain = _directory_value(tokens[index + 1])
+            index += 2
+        elif option.startswith("--directory="):
+            directory, directory_uncertain = _directory_value(option.split("=", 1)[1])
+            index += 1
+        elif option.startswith("-"):
+            index += 1
+        else:
+            return None
+    if index >= len(tokens):
+        return None
+    index += 1
+    while index < len(tokens):
+        option = _unquote(tokens[index])
+        if option == "--":
+            index += 1
+            break
+        if option == "--directory":
+            if index + 1 >= len(tokens):
+                return None
+            directory, directory_uncertain = _directory_value(tokens[index + 1])
+            index += 2
+        elif option.startswith("--directory="):
+            directory, directory_uncertain = _directory_value(option.split("=", 1)[1])
+            index += 1
+        elif option.startswith("-"):
+            index += 1
+        else:
+            break
+    return (index, directory, directory_uncertain) if index < len(tokens) else None
+
+
+def _malformed_uv_directory(tokens: list[str]) -> bool:
+    if not tokens or _command_name(tokens[0]) != "uv":
+        return False
+    return any(
+        _unquote(token) == "--directory" and index + 1 == len(tokens)
+        for index, token in enumerate(tokens)
+    )
+
+
+def _uv_assignment_value(
+    tokens: list[str],
+) -> tuple[bool, str | None, bool]:
+    for token in reversed(tokens):
+        name, separator, value = _unquote(token).partition("=")
+        if not separator or name.removesuffix("+") != "UV_WORKING_DIR":
+            continue
+        if name.endswith("+") or _expands(token) or not value:
+            return True, None, True
+        return True, value, False
+    return False, None, False
+
+
+def _uv_working_directory(
+    assignments: list[str],
+    run: tuple[int, str | None, bool],
+    inherited: tuple[str | None, bool] | None = None,
+) -> tuple[str | None, bool]:
+    _, directory, uncertain = run
+    if directory is not None or uncertain:
+        return directory, uncertain
+    found, value, assignment_uncertain = _uv_assignment_value(assignments)
+    if found:
+        return value, assignment_uncertain
+    if inherited is not None:
+        return inherited
+    return os.environ.get("UV_WORKING_DIR") or None, False
+
+
+def _uv_project_scope(directory: str) -> bool | None:
+    try:
+        root = _project_root()
+        target = Path(directory).expanduser()
+        if not target.is_absolute():
+            target = Path.cwd() / target
+        target = target.resolve()
+    except (OSError, RuntimeError):
+        return None
+    return target == root or root in target.parents
+
+
 def _save_index(tokens: list[str]) -> int | None:
     if not tokens:
         return None
     index = 0
     name = _command_name(tokens[index])
-    if name in {"uv", "pipx"} and len(tokens) > 1 and _unquote(tokens[1]) == "run":
+    if name == "uv":
+        run = _uv_run_command(tokens)
+        if run is None:
+            return None
+        index = run[0]
+        name = _command_name(tokens[index])
+    elif name == "pipx" and len(tokens) > 1 and _unquote(tokens[1]) == "run":
         index = 2
         while index < len(tokens) and _unquote(tokens[index]).startswith("-"):
             index += 1
@@ -331,43 +483,86 @@ def _save_index(tokens: list[str]) -> int | None:
     return index if _unquote(tokens[index + 1]) == "save" else None
 
 
-def _save_segment(tokens: list[str]) -> bool | None:
+def _save_segment(
+    tokens: list[str],
+    assignments: list[str] | None = None,
+    uv_directory: tuple[str | None, bool] | None = None,
+) -> bool | None:
     index = _save_index(tokens)
     if index is None or _expands(tokens[index]) or _expands(tokens[index + 1]):
         return None
     personal = _personal_option(tokens[index + 2 :])
-    return None if personal is None else not personal
+    saved = None if personal is None else not personal
+    if saved is False or _command_name(tokens[0]) != "uv":
+        return saved
+    run = _uv_run_command(tokens)
+    if run is None:
+        return None
+    directory, uncertain = _uv_working_directory(assignments or [], run, uv_directory)
+    if uncertain:
+        return None
+    if directory is None:
+        return saved
+    if any(_is_cairn_dir_assignment(token) for token in assignments or []):
+        return None
+    scoped = _uv_project_scope(directory)
+    return None if scoped is None else saved and scoped
 
 
-def _errexit_option(tokens: list[str]) -> bool | None:
+def _set_options(
+    tokens: list[str],
+) -> tuple[bool, bool | None, bool | None, bool] | None:
     if not tokens or _command_name(tokens[0]) != "set":
         return None
-    setting = None
+    valid = True
+    uncertain = False
+    errexit: bool | None = None
+    pipefail: bool | None = None
     index = 1
     while index < len(tokens):
         option = _unquote(tokens[index])
-        if option == "--":
+        if option == "--" or option in {"-", "+"}:
             break
-        if option in {"-o", "+o"} and index + 1 < len(tokens):
-            if _unquote(tokens[index + 1]) == "errexit":
-                setting = option == "-o"
+        if not option.startswith(("-", "+")) or option.startswith("--"):
+            break
+        if _expands(tokens[index]):
+            uncertain = True
+            index += 1
+            continue
+        flags = option[1:]
+        if flags == "o":
+            if index + 1 >= len(tokens):
+                index += 1
+                continue
+            value_token = tokens[index + 1]
+            value = _unquote(value_token)
+            if _expands(value_token):
+                uncertain = True
+            elif value == "errexit":
+                errexit = option.startswith("-")
+            elif value == "pipefail":
+                pipefail = option.startswith("-")
+            elif value not in SET_LONG_OPTIONS:
+                valid = False
             index += 2
             continue
-        if (
-            option.startswith(("-", "+"))
-            and not option.startswith("--")
-            and "e" in option[1:]
-        ):
-            setting = option.startswith("-")
+        if any(flag not in SET_SHORT_OPTIONS for flag in flags):
+            valid = False
+        if "e" in flags:
+            errexit = option.startswith("-")
         index += 1
-    return setting
+    return valid, errexit, pipefail, uncertain
 
 
-def _nested_shell_command(tokens: list[str]) -> tuple[str | None, bool, bool] | None:
+def _nested_shell_command(
+    tokens: list[str],
+) -> tuple[str | None, bool, bool, bool, bool] | None:
     if not tokens or _command_name(tokens[0]) not in SHELL_COMMANDS:
         return None
     errexit = False
     lastpipe_uncertain = False
+    pipefail = False
+    pipefail_uncertain = False
     stdin_mode = False
     command_text: str | None = None
     index = 1
@@ -384,10 +579,18 @@ def _nested_shell_command(tokens: list[str]) -> tuple[str | None, bool, bool] | 
                 value = tokens[index + 1]
                 if _unquote(value) == "errexit":
                     errexit = option == "-o"
+                elif _unquote(value) == "pipefail" and option in {"-o", "+o"}:
+                    pipefail = option == "-o"
+                    pipefail_uncertain = _command_name(tokens[0]) not in {
+                        "bash",
+                        "bash.exe",
+                    }
                 elif option in {"-O", "-o"} and (
                     _unquote(value) == "lastpipe" or _expands(value)
                 ):
                     lastpipe_uncertain = True
+                    if _expands(value):
+                        pipefail_uncertain = True
             index += 2
             continue
         if not option.startswith("-") or option == "-":
@@ -404,7 +607,7 @@ def _nested_shell_command(tokens: list[str]) -> tuple[str | None, bool, bool] | 
         index += 1
     if command_text is None and not stdin_mode:
         return None
-    return command_text, errexit, lastpipe_uncertain
+    return command_text, errexit, lastpipe_uncertain, pipefail, pipefail_uncertain
 
 
 def _project_tool_save(name: object, tool_input: object) -> bool | None:
@@ -650,6 +853,8 @@ def _bash_analysis(
     *,
     errexit: bool = False,
     lastpipe_uncertain: bool = False,
+    pipefail: bool = False,
+    pipefail_uncertain: bool = False,
     state: _BashState | None = None,
     depth: int = 0,
 ) -> _BashAnalysis:
@@ -667,7 +872,11 @@ def _bash_analysis(
             scope_uncertain=redirected is None,
             lastpipe_uncertain=lastpipe_uncertain,
             errexit=errexit,
+            pipefail=pipefail,
+            pipefail_uncertain=pipefail_uncertain,
             cairn_dir_exported=exported,
+            uv_working_dir=os.environ.get("UV_WORKING_DIR") or None,
+            uv_working_dir_exported="UV_WORKING_DIR" in os.environ,
         )
     if depth >= MAX_EVAL_DEPTH:
         return _BashAnalysis(
@@ -675,6 +884,7 @@ def _bash_analysis(
             state._replace(
                 scope_uncertain=True,
                 errexit_uncertain=True,
+                pipefail_uncertain=True,
                 directory_changed=True,
                 control_flow=True,
             ),
@@ -688,17 +898,30 @@ def _bash_analysis(
     definite_save = False
     definite_non_project = False
     possible_save = False
+    pipeline_failed = False
+    pipeline_last_failed: bool | None = None
+    pipeline_uncertain = False
+    pipeline_negated = False
+    pipeline_seen = False
     scope_stack: list[_BashState] = []
     groups: list[tuple[str, bool, bool]] = []
+    group_statuses: list[bool | None] = []
     segment: list[str] = []
     token_stream = [*tokens, ";"]
     for index, token in enumerate(token_stream):
         closing_group = None
         isolated_group = False
+        command_failed: bool | None = None
+        pipeline_completed = False
+        pipeline_status: bool | None = None
         if token == "(" or (token == "{" and not segment):
             if segment:
                 return _BashAnalysis(None, state)
+            if pipeline and state.errexit:
+                state = state._replace(control_flow=True)
+                uncertain = True
             groups.append((token, conditional, token == "(" or pipeline))
+            group_statuses.append(None)
             scope_stack.append(state)
             conditional = False
             pipeline = False
@@ -711,6 +934,7 @@ def _bash_analysis(
             if token != expected:
                 return _BashAnalysis(None, state)
             closing_group = token
+            closing_segment = bool(segment)
             isolated_group = groups[-1][2] or (
                 index + 1 < len(token_stream)
                 and token_stream[index + 1] in {"|", "|&", "&"}
@@ -874,6 +1098,74 @@ def _bash_analysis(
                     and token not in {"|", "|&", "&"}
                 )
                 persistent_scope = not pipeline and token not in {"|", "|&", "&"}
+                local_uv_scope = any(
+                    _is_uv_working_dir_assignment(token) for token in assignments
+                )
+                uv_tokens = words[1:] if words else assignments
+                uv_named = any(
+                    _unquote(token).partition("=")[0].removesuffix("+")
+                    == "UV_WORKING_DIR"
+                    for token in uv_tokens
+                )
+                uv_builtin = (
+                    valid_scope_builtin
+                    and not display_only
+                    and name in {"export", "readonly", "declare", "typeset"}
+                )
+                uv_mutation = uv_named and (
+                    not words or uv_builtin or name == "unset"
+                )
+                uv_export_added = uv_builtin and (
+                    name == "export" and not export_removed
+                    or name in {"declare", "typeset"}
+                    and "-x" in flags
+                    and "+x" not in flags
+                )
+                uv_export_removed = uv_builtin and export_removed
+                uv_readonly = uv_builtin and (
+                    name == "readonly"
+                    or name in {"declare", "typeset"}
+                    and "-r" in flags
+                )
+                uv_indirect = uv_builtin and name in {"declare", "typeset"} and (
+                    "-n" in flags or any(flag in {"-a", "-A"} for flag in flags)
+                )
+                if uv_mutation and persistent_scope:
+                    if not unconditional or (
+                        state.uv_working_dir_readonly and not uv_readonly
+                    ):
+                        state = state._replace(uv_working_dir_uncertain=True)
+                    elif name == "unset":
+                        state = state._replace(
+                            uv_working_dir=None,
+                            uv_working_dir_uncertain=False,
+                            uv_working_dir_exported=False,
+                            uv_working_dir_readonly=False,
+                        )
+                    elif uv_indirect:
+                        state = state._replace(uv_working_dir_uncertain=True)
+                    else:
+                        found, value, value_uncertain = _uv_assignment_value(uv_tokens)
+                        state = state._replace(
+                            uv_working_dir=(
+                                value if found else state.uv_working_dir
+                            ),
+                            uv_working_dir_uncertain=(
+                                value_uncertain
+                                if found
+                                else state.uv_working_dir_uncertain
+                            ),
+                            uv_working_dir_exported=(
+                                True
+                                if uv_export_added
+                                else False
+                                if uv_export_removed
+                                else state.uv_working_dir_exported
+                            ),
+                            uv_working_dir_readonly=(
+                                state.uv_working_dir_readonly or uv_readonly
+                            ),
+                        )
                 if (
                     array_declaration
                     and names_cairn_dir
@@ -1015,18 +1307,68 @@ def _bash_analysis(
                         )
                     else:
                         state = state._replace(scope_uncertain=True)
-                setting = _errexit_option(words)
-                if name == "set" and setting is not None:
-                    if unconditional:
+                status_failed = False if name == "true" else True if name == "false" else None
+                command_failed = status_failed
+                if any(token in REDIRECTION_OPERATORS for token in segment):
+                    command_failed = None
+                if status_failed is not None and negated:
+                    status_failed = not status_failed
+                    command_failed = status_failed
+                if not pipeline_seen:
+                    pipeline_negated = negated
+                pipeline_seen = True
+                pipeline_last_failed = status_failed
+                if status_failed is True:
+                    pipeline_failed = True
+                elif status_failed is None:
+                    pipeline_uncertain = True
+                options = _set_options(words)
+                if name == "set" and options is not None:
+                    valid, setting, pipefail_setting, option_uncertain = options
+                    command_failed = None if option_uncertain else not valid
+                    if option_uncertain:
                         state = state._replace(
-                            errexit=setting, errexit_uncertain=False
+                            errexit_uncertain=True,
+                            pipefail_uncertain=True,
+                            control_flow=True,
                         )
-                    else:
-                        state = state._replace(errexit_uncertain=True)
                         uncertain = True
-                        state = state._replace(control_flow=True)
-                    if setting:
-                        state = state._replace(control_flow=True)
+                    elif not valid:
+                        if (
+                            state.errexit
+                            and not state.errexit_uncertain
+                            and unconditional
+                            and not negated
+                            and not state.shell_control
+                        ):
+                            state = state._replace(terminated=True)
+                        elif not unconditional or negated:
+                            state = state._replace(
+                                errexit_uncertain=True, control_flow=True
+                            )
+                            uncertain = True
+                    else:
+                        if setting is not None:
+                            if unconditional:
+                                state = state._replace(
+                                    errexit=setting, errexit_uncertain=False
+                                )
+                            else:
+                                state = state._replace(
+                                    errexit_uncertain=True, control_flow=True
+                                )
+                                uncertain = True
+                        if pipefail_setting is not None:
+                            if unconditional:
+                                state = state._replace(
+                                    pipefail=pipefail_setting,
+                                    pipefail_uncertain=False,
+                                )
+                            else:
+                                state = state._replace(
+                                    pipefail_uncertain=True, control_flow=True
+                                )
+                                uncertain = True
                 if name in {"exit", "logout"} and unconditional:
                     state = state._replace(terminated=True)
                 elif name in {"cd", "pushd", "popd"}:
@@ -1047,7 +1389,7 @@ def _bash_analysis(
                     and unconditional
                     and not negated
                     and not state.shell_control
-                    and name not in {"eval", "set"}
+                    and name not in {"eval", "set", "true"}
                     and _save_index(words) is None
                 ):
                     state = state._replace(errexit_uncertain=True, control_flow=True)
@@ -1068,7 +1410,13 @@ def _bash_analysis(
                 elif words:
                     nested_command = _nested_shell_command(words)
                     if nested_command is not None:
-                        nested_text, nested_errexit, nested_lastpipe = nested_command
+                        (
+                            nested_text,
+                            nested_errexit,
+                            nested_lastpipe,
+                            nested_pipefail,
+                            nested_pipefail_uncertain,
+                        ) = nested_command
                         if nested_text is None:
                             saved = (
                                 None
@@ -1079,10 +1427,27 @@ def _bash_analysis(
                                 else False
                             )
                         else:
+                            uv_assignments = [
+                                token
+                                for token in assignments
+                                if _is_uv_working_dir_assignment(token)
+                            ]
+                            if state.uv_working_dir_uncertain:
+                                uv_assignments.insert(0, "UV_WORKING_DIR=$UV_WORKING_DIR")
+                            elif state.uv_working_dir_exported:
+                                uv_assignments.insert(
+                                    0,
+                                    "UV_WORKING_DIR="
+                                    + shlex.quote(state.uv_working_dir or ""),
+                                )
+                            if uv_assignments:
+                                nested_text = " ".join([*uv_assignments, nested_text])
                             saved = _bash_save(
                                 nested_text,
                                 errexit=nested_errexit,
                                 lastpipe_uncertain=nested_lastpipe,
+                                pipefail=nested_pipefail,
+                                pipefail_uncertain=nested_pipefail_uncertain,
                             )
                     elif name == "eval":
                         eval_words = words[1:]
@@ -1092,15 +1457,29 @@ def _bash_analysis(
                             _expands(item) for item in eval_words
                         ):
                             saved = None
+                            if local_uv_scope or any(
+                                "UV_WORKING_DIR" in _unquote(item) for item in eval_words
+                            ):
+                                state = state._replace(uv_working_dir_uncertain=True)
                         else:
                             eval_state = state
                             if local_cairn_scope and not state.cairn_dir_readonly:
-                                eval_state = state._replace(
+                                eval_state = eval_state._replace(
                                     redirected=local_redirected is True,
                                     scope_uncertain=local_scope_uncertain,
                                     cairn_dir_exported=True,
                                     cairn_dir_unexported=False,
                                     cairn_dir_retained=None,
+                                )
+                            if local_uv_scope:
+                                _, uv_value, uv_uncertain = _uv_assignment_value(
+                                    assignments
+                                )
+                                eval_state = eval_state._replace(
+                                    uv_working_dir=uv_value,
+                                    uv_working_dir_uncertain=uv_uncertain,
+                                    uv_working_dir_exported=True,
+                                    uv_working_dir_readonly=False,
                                 )
                             analysis = _bash_analysis(
                                 " ".join(_unquote(item) for item in eval_words),
@@ -1116,7 +1495,10 @@ def _bash_analysis(
                                         directory_changed=True,
                                         control_flow=True,
                                     )
-                                elif local_cairn_scope and not state.cairn_dir_readonly:
+                                elif (
+                                    local_cairn_scope and not state.cairn_dir_readonly
+                                    or local_uv_scope
+                                ):
                                     state = analysis.state._replace(
                                         redirected=state.redirected,
                                         scope_uncertain=state.scope_uncertain,
@@ -1126,6 +1508,16 @@ def _bash_analysis(
                                         cairn_dir_unexported=state.cairn_dir_unexported,
                                         cairn_dir_retained=state.cairn_dir_retained,
                                         cairn_dir_array=state.cairn_dir_array,
+                                        uv_working_dir=state.uv_working_dir,
+                                        uv_working_dir_uncertain=(
+                                            state.uv_working_dir_uncertain
+                                        ),
+                                        uv_working_dir_exported=(
+                                            state.uv_working_dir_exported
+                                        ),
+                                        uv_working_dir_readonly=(
+                                            state.uv_working_dir_readonly
+                                        ),
                                     )
                                 else:
                                     state = analysis.state
@@ -1137,10 +1529,20 @@ def _bash_analysis(
                                     errexit_uncertain=True,
                                     directory_changed=True,
                                     control_flow=True,
+                                    uv_working_dir_uncertain=True,
                                 )
                                 uncertain = True
                     else:
-                        saved = _save_segment(words)
+                        saved = _save_segment(
+                            words,
+                            assignments,
+                            (
+                                state.uv_working_dir
+                                if state.uv_working_dir_exported
+                                else None,
+                                state.uv_working_dir_uncertain,
+                            ),
+                        )
                     substitution_save = _substitution_may_save(words)
                     if (
                         words
@@ -1173,6 +1575,7 @@ def _bash_analysis(
                     if saved is None and (
                         nested_command is not None
                         or name == "eval"
+                        or _malformed_uv_directory(words)
                         or _save_index(words) is not None
                         or effective_scope_uncertain
                     ):
@@ -1191,19 +1594,112 @@ def _bash_analysis(
                             possible_save = True
                         else:
                             definite_save = True
+            if (
+                groups
+                and not closing_group
+                and not pipeline
+                and token not in {"|", "|&"}
+            ):
+                group_statuses[-1] = False if token == "&" else command_failed
+            if closing_group:
+                if closing_segment and not pipeline:
+                    group_statuses[-1] = command_failed
+                group_status = group_statuses.pop()
+                command_failed = group_status
+            next_token = (
+                token_stream[index + 1] if index + 1 < len(token_stream) else None
+            )
             if closing_group:
                 _, conditional, _ = groups.pop()
                 saved_state = scope_stack.pop()
+                group_uncertain = (
+                    state.terminated
+                    or state.errexit_uncertain
+                    or group_status is None
+                    or saved_state.errexit_uncertain and group_status is not False
+                )
                 if isolated_group:
-                    state = saved_state
-                pipeline = False
+                    if next_token in {"|", "|&"}:
+                        state = saved_state
+                        pipeline_seen = True
+                        pipeline_last_failed = group_status
+                        if group_status is True:
+                            pipeline_failed = True
+                        elif group_status is None:
+                            pipeline_uncertain = True
+                    elif (
+                        group_status is True
+                        and next_token not in {"&&", "||", "&"}
+                        and saved_state.errexit
+                        and not saved_state.errexit_uncertain
+                        and not conditional
+                    ):
+                        state = saved_state._replace(terminated=True)
+                    elif (
+                        group_uncertain
+                        and next_token not in {"&&", "||", "&"}
+                        and (saved_state.errexit or saved_state.errexit_uncertain)
+                        and not conditional
+                    ):
+                        state = saved_state._replace(
+                            errexit_uncertain=True, control_flow=True
+                        )
+                        uncertain = True
+                    else:
+                        state = saved_state
             elif token in {"&&", "||"}:
                 conditional = True
             elif token in {";", "&"} or (token == "\n" and segment):
                 conditional = False
-                pipeline = False
             if token in {"|", "|&"}:
                 pipeline = True
+            elif pipeline:
+                suppressed = (
+                    pipeline_negated
+                    or state.shell_control
+                    or token in {"&&", "||", "&"}
+                    or next_token in {"&&", "||", "&"}
+                )
+                pipeline_status = (
+                    pipeline_last_failed
+                    if not state.pipefail
+                    else True
+                    if pipeline_failed
+                    else None
+                    if pipeline_uncertain
+                    else False
+                )
+                if state.pipefail_uncertain and pipeline_status is not True:
+                    pipeline_status = (
+                        True
+                        if pipeline_last_failed is True
+                        else None
+                        if pipeline_failed or pipeline_uncertain
+                        else False
+                    )
+                pipeline_completed = True
+                if state.errexit and not state.errexit_uncertain:
+                    if conditional or any(value for _, value, _ in groups):
+                        state = state._replace(
+                            errexit_uncertain=True, control_flow=True
+                        )
+                        uncertain = True
+                    elif not suppressed:
+                        if pipeline_status is True:
+                            state = state._replace(terminated=True)
+                        elif pipeline_status is None:
+                            state = state._replace(
+                                errexit_uncertain=True, control_flow=True
+                            )
+                            uncertain = True
+                pipeline = False
+                pipeline_failed = False
+                pipeline_last_failed = None
+                pipeline_uncertain = False
+                pipeline_negated = False
+                pipeline_seen = False
+            if groups and pipeline_completed:
+                group_statuses[-1] = pipeline_status
             segment = []
             if state.terminated:
                 break
@@ -1222,10 +1718,19 @@ def _bash_analysis(
 
 
 def _bash_save(
-    command: str, *, errexit: bool = False, lastpipe_uncertain: bool = False
+    command: str,
+    *,
+    errexit: bool = False,
+    lastpipe_uncertain: bool = False,
+    pipefail: bool = False,
+    pipefail_uncertain: bool = False,
 ) -> bool | None:
     return _bash_analysis(
-        command, errexit=errexit, lastpipe_uncertain=lastpipe_uncertain
+        command,
+        errexit=errexit,
+        lastpipe_uncertain=lastpipe_uncertain,
+        pipefail=pipefail,
+        pipefail_uncertain=pipefail_uncertain,
     ).saved
 
 
