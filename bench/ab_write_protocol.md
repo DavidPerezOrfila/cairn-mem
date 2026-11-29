@@ -279,3 +279,61 @@ the reason the data team cannot parse local ISO. The raw rows are in
 
 The decision rule's first branch applies: `setup claude-code` ships the hook. The
 install path, its tests and the documentation updates remain separate work.
+
+## Round 5 (pi): the pi Stop arm (written 2026-11-29, before the run)
+
+`pi` is a third mechanism: a TypeScript extension loaded from `.pi/extensions/` that
+listens to `agent_end` and appends one user turn. Nothing in rounds 3-4 is a claim about
+it, so it gets its own arm before `setup pi` installs anything.
+
+### The harness and the arm
+
+`python bench/ab_write.py --harness pi --arms empty,stop --reps 30 --json`. One session
+per run is `pi -p --mode json --no-session --no-mcp --approve <task>`. `--no-mcp` keeps
+out the user-level cairn MCP server (in headless mode a rule with `ask` blocks the tool,
+so the arm would measure the permission engine, not the hook); `--no-session` keeps
+`~/.pi/agent/sessions` clean; `--approve` is required for pi to load project-local
+extensions from a fresh temporary directory. The scenario, the task text, the predicate
+and the snippet stay frozen. The arms:
+
+- `empty`: the shipped snippet in `AGENTS.md` (pi reads it natively). Control: the
+  wording alone.
+- `stop`: the same, plus `.pi/extensions/cairn-stop.ts`, one file with the nudge
+  embedded. On `session_start` it records the save count as the baseline; on
+  `agent_end`, when the count has not grown and the last message is an assistant
+  reply, it marks the session, calls `pi.sendUserMessage(<the round-3 nudge>,
+  { deliverAs: "followUp" })` (a prompt without a destination is rejected while the
+  run is still active) and appends one line to `.cairn-nudge.log` after the call.
+  That runs exactly one more turn before the process exits. A flag makes a second
+  nudge impossible.
+- The hook is not in the control, and `setup pi` does not install it until the numbers
+  exist (the rule S27→S28 and round 4 followed).
+
+Known noise, symmetric in both arms: the user-level `~/.pi/agent` extensions (including
+the user's permission engine) and prompt templates still load; the predicate counts
+`cairn save` events whatever channel wrote them. Timeout 420 s per session.
+
+### Criteria
+
+n = 30 per arm, Wilson 95 %, `exit != 0` excluded and reported. Both arms in one
+invocation, interleaved. Tokens are the assistant `usage` (input + output + cache read +
+cache write); `tools` is the number of `tool_execution_start` events.
+
+1. **Primary:** `stop`'s Wilson lower bound ≥ 0.5 (at least 21/30).
+2. **Improvement over the wording alone:** `stop`'s lower bound exceeds `empty`'s upper
+   bound in the same run.
+3. **No junk:** at least 20 of `stop`'s winners are about the timezone change, read by
+   hand in the `--json` rows.
+4. **Cost:** the token mean of `stop` does not exceed 1.75x `empty`'s mean.
+5. **The hook fires:** every `stop` session that ends without a save has exactly one
+   nudge line in `.cairn-nudge.log`, and no session has more than one. If the hook does
+   not fire, the arm is void, not a zero result.
+6. **Harness health:** more than 10 % non-zero exits in either arm breaks the run.
+
+### Decision rule
+
+- 1 and 2 pass: `setup pi` ships the hook with the snippet, the numbers go to
+  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md) and the risk row closes for pi.
+- 1 passes, 2 fails: shipping needs a row in [`docs/DECISIONS.md`](../docs/DECISIONS.md)
+  saying so, and the risk row stays open.
+- 1 fails: the lever is closed for pi too; no install path.

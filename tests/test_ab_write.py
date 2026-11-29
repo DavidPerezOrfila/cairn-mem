@@ -44,7 +44,12 @@ def _write_cc_tool_transcript(path, name, tool_input, *, is_error=False):
             "type": "assistant",
             "message": {
                 "content": [
-                    {"type": "tool_use", "id": "tool-1", "name": name, "input": tool_input}
+                    {
+                        "type": "tool_use",
+                        "id": "tool-1",
+                        "name": name,
+                        "input": tool_input,
+                    }
                 ]
             },
         },
@@ -113,6 +118,79 @@ def test_stop_arm_installs_the_hook_and_the_others_do_not(tmp_path):
     imperative = tmp_path / "imperative"
     module._prepare(imperative, "imperative")
     assert not (imperative / ".opencode").exists()
+
+
+def test_pi_stop_arm_installs_the_pi_hook(tmp_path):
+    from cairn_mem.setup import PI_HOOK_ASSET
+
+    module = _module("ab_write")
+    stop = tmp_path / "stop"
+    module._prepare(stop, "stop", harness="pi")
+    hook = stop / ".pi" / "extensions" / "cairn-stop.ts"
+    assert hook.read_bytes() == PI_HOOK_ASSET.read_bytes()
+    text = hook.read_text(encoding="utf-8")
+    assert "agent_end" in text and 'deliverAs: "followUp"' in text
+    assert not (stop / ".opencode").exists()
+
+
+def test_run_pi_reads_text_tokens_and_tools(monkeypatch, tmp_path):
+    module = _module("ab_write")
+    events = [
+        {"type": "tool_execution_start", "toolName": "bash"},
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "listo"}],
+                "usage": {
+                    "input": 10,
+                    "output": 5,
+                    "cacheRead": 2,
+                    "cacheWrite": 1,
+                },
+            },
+        },
+        {
+            "type": "message_end",
+            "message": {"role": "user", "content": [{"type": "text", "text": "no"}]},
+        },
+    ]
+    stdout = "".join(json.dumps(event) + "\n" for event in events)
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, stdout, "")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    result = module._run_pi(tmp_path, "tarea")
+
+    assert result == {"answer": "listo", "tokens": 18, "tools": 1, "exit": 0}
+    assert {"-p", "--mode", "--no-session", "--no-mcp", "--approve"} <= set(calls[0])
+    assert calls[0][-1] == "tarea"
+
+
+def test_pi_harness_is_accepted_by_the_cli(monkeypatch, tmp_path):
+    module = _module("ab_write")
+    monkeypatch.setattr(tempfile, "mkdtemp", lambda **kwargs: str(tmp_path / "run"))
+    assert module.main(["--harness", "pi", "--arms", "empty", "--reps", "0"]) == 0
+
+
+def test_all_hooks_share_the_frozen_nudge():
+    from cairn_mem.setup import CC_HOOK_ASSET, HOOK_ASSET, PI_HOOK_ASSET
+
+    patterns = {
+        HOOK_ASSET: r"^const NUDGE = `(.*)`$",
+        PI_HOOK_ASSET: r"^const NUDGE = `(.*)`$",
+        CC_HOOK_ASSET: r'^NUDGE = "(.*)"$',
+    }
+    texts = set()
+    for path, pattern in patterns.items():
+        match = re.search(pattern, path.read_text(encoding="utf-8"), re.MULTILINE)
+        assert match is not None, path
+        # En TS las comillas invertidas van escapadas dentro del template literal.
+        texts.add(match.group(1).replace("\\`", "`"))
+    assert len(texts) == 1
 
 
 def test_nudges_come_from_the_hook_log(monkeypatch, tmp_path, capsys):
@@ -233,7 +311,9 @@ def test_rows_file_keeps_finished_sessions_when_a_later_run_fails(
         nonlocal calls
         calls += 1
         if calls == 2:
-            finished_rows.append(len(rows_file.read_text(encoding="utf-8").splitlines()))
+            finished_rows.append(
+                len(rows_file.read_text(encoding="utf-8").splitlines())
+            )
             raise RuntimeError("session cutoff")
         store = Store(str(directory / ".cairn"))
         store.save(kind="gotcha", title="UTC", body="epoch en segundos")
@@ -290,10 +370,7 @@ def test_cc_stop_arm_writes_settings_hook_and_baseline(tmp_path):
         "args": ["-I", script.resolve().as_posix()],
     }
     settings = {
-        "hooks": {
-            event: [{"hooks": [hook]}]
-            for event in ("SessionStart", "Stop")
-        }
+        "hooks": {event: [{"hooks": [hook]}] for event in ("SessionStart", "Stop")}
     }
     assert (stop / ".claude" / "settings.json").read_bytes() == (
         json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
@@ -788,7 +865,9 @@ def test_cc_compact_session_start_preserves_the_transcript_offset(tmp_path):
     }
     started = _run_cc_hook(script, payload)
     assert started.returncode == 0, started.stderr
-    _write_cc_tool_transcript(transcript, "mcp__cairn__save", {"body": "before compact"})
+    _write_cc_tool_transcript(
+        transcript, "mcp__cairn__save", {"body": "before compact"}
+    )
     store = Store(str(project / ".cairn"))
     try:
         store.save(kind="fact", title="Saved", body="before compact")
@@ -810,7 +889,9 @@ def test_cc_transcript_without_session_offset_uses_baseline_fallback(tmp_path):
     project = tmp_path / "p"
     install_hook("claude-code", project)
     transcript = tmp_path / "underway.jsonl"
-    _write_cc_tool_transcript(transcript, "mcp__cairn__save", {"body": "before install"})
+    _write_cc_tool_transcript(
+        transcript, "mcp__cairn__save", {"body": "before install"}
+    )
 
     result = _run_cc_hook(
         project / ".claude" / "hooks" / "cairn_stop.py",
@@ -1072,9 +1153,7 @@ def test_cc_hook_ignores_non_object_payloads(tmp_path, payload):
 
     project = tmp_path / "p"
     install_hook("claude-code", project)
-    result = _run_cc_hook(
-        project / ".claude" / "hooks" / "cairn_stop.py", payload
-    )
+    result = _run_cc_hook(project / ".claude" / "hooks" / "cairn_stop.py", payload)
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
     assert [path.name for path in (project / ".cairn-nudge").iterdir()] == ["baseline"]

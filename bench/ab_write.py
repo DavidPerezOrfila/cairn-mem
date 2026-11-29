@@ -5,7 +5,7 @@ Una sesión por corrida sobre un repo de juguete: el usuario explica el porqué 
 `save` nuevo con las palabras del gotcha. El protocolo y los criterios están escritos ANTES
 de medir en `bench/ab_write_protocol.md`.
 
-Requiere el CLI elegido con `--harness` (`opencode` o `claude`) en PATH.
+Requiere el CLI elegido con `--harness` (`opencode`, `claude` o `pi`) en PATH.
 """
 
 import argparse
@@ -213,6 +213,70 @@ def _run_cc(directory: Path, prompt: str, timeout: int = 900) -> dict:
     }
 
 
+def _pi_command() -> list[str]:
+    """El instalador de pi deja un `.cmd` en Windows, que CreateProcess no ejecuta."""
+    executable = shutil.which("pi")
+    if executable is None:
+        return ["pi"]
+    if sys.platform == "win32" and executable.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", executable]
+    return [executable]
+
+
+def _run_pi(directory: Path, prompt: str, timeout: int = 420) -> dict:
+    """Una sesión headless de pi. `--no-mcp` deja fuera los MCP del usuario (una regla
+    `ask` sin UI bloquea la tool en modo headless) y `--no-session` no ensucia
+    `~/.pi/agent/sessions`; `--approve` hace que cargue el hook de `.pi/extensions/`."""
+    proc = subprocess.run(
+        [
+            *_pi_command(),
+            "-p",
+            "--mode",
+            "json",
+            "--no-session",
+            "--no-mcp",
+            "--approve",
+            prompt,
+        ],
+        cwd=directory,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
+    )
+    text = []
+    tokens = 0
+    tools = 0
+    for line in proc.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        kind = event.get("type")
+        if kind == "tool_execution_start":
+            tools += 1
+        elif kind == "message_end":
+            message = event.get("message") or {}
+            if message.get("role") != "assistant":
+                continue
+            for block in message.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "text":
+                    text.append(str(block.get("text") or ""))
+            usage = message.get("usage") or {}
+            tokens += sum(
+                int(usage.get(key) or 0)
+                for key in ("input", "output", "cacheRead", "cacheWrite")
+            )
+    return {
+        "answer": " ".join(text).strip(),
+        "tokens": tokens,
+        "tools": tools,
+        "exit": proc.returncode,
+    }
+
+
 def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -226,7 +290,7 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--harness",
-        choices=("opencode", "claude-code"),
+        choices=("opencode", "claude-code", "pi"),
         default="opencode",
         help="el CLI del agente que corre la sesión",
     )
@@ -241,7 +305,11 @@ def main(argv=None) -> int:
     )
     ns = parser.parse_args(argv)
     arms = [arm.strip() for arm in ns.arms.split(",") if arm.strip()]
-    runner = _run_cc if ns.harness == "claude-code" else _run
+    runner = {
+        "claude-code": _run_cc,
+        "pi": _run_pi,
+        "opencode": _run,
+    }[ns.harness]
     timeout = 900 if ns.harness == "claude-code" else 420
 
     tmp = Path(tempfile.mkdtemp(prefix="cairn-abw-"))

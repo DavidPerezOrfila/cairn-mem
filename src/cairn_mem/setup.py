@@ -70,11 +70,22 @@ HARNESSES: dict[str, Harness] = {
         "hook_asset": "index.ts",
         "label": "OpenCode",
     },
+    "pi": {
+        "config": ".pi/mcp.json",
+        "config_path": ("mcpServers", "cairn"),
+        "server": {"command": "cairn", "args": ["mcp"]},
+        "base": {},
+        "instructions": "AGENTS.md",
+        "hook": ".pi/extensions/cairn-stop.ts",
+        "hook_asset": "pi.ts",
+        "label": "pi",
+    },
 }
 
 # Los hooks medidos: el asset del paquete es la fuente de verdad al instalar.
 HOOK_ASSET = Path(__file__).parent / "assets" / "stop" / "index.ts"
 CC_HOOK_ASSET = Path(__file__).parent / "assets" / "stop" / "claude_code.py"
+PI_HOOK_ASSET = Path(__file__).parent / "assets" / "stop" / "pi.ts"
 CLAUDE_HOOK_EVENTS = ("SessionStart", "Stop")
 
 
@@ -172,6 +183,11 @@ def _hook_updates(harness: str, directory: Path) -> list[tuple[Path, bytes]]:
             )
         )
     updates = [(script, content)]
+    if harness == "pi":
+        ignore = ignore_update(directory, (".cairn-nudge.log",))
+        if ignore is not None:
+            updates.append(ignore)
+        return updates
     if harness != "claude-code":
         return updates
     settings_path = safe_path(directory, ".claude/settings.json")
@@ -186,9 +202,7 @@ def _hook_updates(harness: str, directory: Path) -> list[tuple[Path, bytes]]:
     for event in CLAUDE_HOOK_EVENTS:
         groups = settings["hooks"][event]
         if not any(
-            existing == hook
-            for group in groups
-            for existing in group.get("hooks", [])
+            existing == hook for group in groups for existing in group.get("hooks", [])
         ):
             groups.append({"hooks": [hook]})
             settings_changed = True
@@ -321,13 +335,17 @@ def setup(harness: str, directory: Path) -> list[str]:
     config_content = _config_update(
         config, spec["config_path"], spec["server"], spec["base"]
     )
-    imports_agents = spec["instructions"] != "AGENTS.md" and _imports_agents(instructions)
+    imports_agents = spec["instructions"] != "AGENTS.md" and _imports_agents(
+        instructions
+    )
     snippet_content = (
         _remove_snippet_update(instructions)
         if imports_agents
         else _snippet_update(instructions)
     )
-    config_changed = config_content is not None and write_if_changed(config, config_content)
+    config_changed = config_content is not None and write_if_changed(
+        config, config_content
+    )
     snippet_changed = snippet_content is not None and write_if_changed(
         instructions, snippet_content
     )
