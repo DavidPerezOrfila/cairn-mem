@@ -10,7 +10,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (676 collected: 661 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
+  `tests/` (681 collected: 666 pass plus 4 `xfail` corpus gaps; 11 more skip on hosts
   without symlinks or POSIX permission bits) covers the CLI, the store, the
   L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and
   search filters), sessions,
@@ -255,7 +255,11 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   fail with exit 1 and no writes, and the cairn command is appended only when absent.
   The install also adds `.cairn-nudge/` and `.cairn-nudge.log` to the root `.gitignore`.
   Both hooks are measured (OpenCode 30/30 against 20/30, S27; Claude Code 30/30 against
-  16/30 for the snippet alone, 2026-11-24).
+  16/30 for the snippet alone, 2026-11-24). `pi` writes `.pi/extensions/cairn-stop.ts`
+  from `assets/stop/pi.ts` (an `agent_end` handler that appends one user turn) and its
+  MCP block in `.pi/mcp.json`; the hook ships only after round 5 measures it, so
+  `bench/ab_write.py --harness pi` runs without installing anything into the user's
+  config.
 - **Export:** `cairn export` is a snapshot of active memories grouped by kind, plus the
   last N recaps only when `--sessions N` is given. No stale marks: that would hash every
   anchor and turn a copy into `check`. It must stay byte-identical across runs.

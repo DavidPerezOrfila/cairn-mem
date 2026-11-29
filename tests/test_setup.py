@@ -100,9 +100,7 @@ def test_second_run_changes_nothing(capsys, in_tmp):
     }
     for event in ("SessionStart", "Stop"):
         commands = [
-            hook
-            for group in settings["hooks"][event]
-            for hook in group["hooks"]
+            hook for group in settings["hooks"][event] for hook in group["hooks"]
         ]
         assert commands.count(hook) == 1
     assert "already there" in out
@@ -175,7 +173,7 @@ def test_unknown_harness_is_rejected(capsys, in_tmp):
     with pytest.raises(SystemExit) as error:
         run(capsys, "setup", "emacs")
     assert error.value.code == 2
-    assert set(HARNESSES) == {"claude-code", "opencode"}
+    assert set(HARNESSES) == {"claude-code", "opencode", "pi"}
 
 
 def test_snippet_matches_the_documentation(in_tmp):
@@ -193,6 +191,21 @@ def test_opencode_installs_the_measured_hook(capsys, in_tmp):
     hook = in_tmp / HARNESSES["opencode"]["hook"]
     assert hook.read_text(encoding="utf-8") == HOOK_ASSET.read_text(encoding="utf-8")
     assert "session.execution.succeeded" in hook.read_text(encoding="utf-8")
+
+
+def test_pi_installs_the_measured_hook(capsys, in_tmp):
+    from cairn_mem.setup import PI_HOOK_ASSET
+
+    code, out, _ = run(capsys, "setup", "pi")
+    assert code == 0
+    hook = in_tmp / HARNESSES["pi"]["hook"]
+    assert hook.read_bytes() == PI_HOOK_ASSET.read_bytes()
+    text = hook.read_text(encoding="utf-8")
+    assert "agent_end" in text and 'deliverAs: "followUp"' in text
+    config = json.loads((in_tmp / ".pi" / "mcp.json").read_text(encoding="utf-8"))
+    assert config["mcpServers"]["cairn"] == {"command": "cairn", "args": ["mcp"]}
+    assert ".cairn-nudge.log" in (in_tmp / ".gitignore").read_text(encoding="utf-8")
+    assert f"hook: {hook}" in out
 
 
 def test_hook_install_is_idempotent(capsys, in_tmp):
@@ -391,9 +404,7 @@ def test_unreadable_events_abort_before_any_setup_write(capsys, in_tmp, monkeypa
         ".gitignore",
     ],
 )
-def test_setup_refuses_symlink_destinations(
-    capsys, in_tmp, tmp_path_factory, relative
-):
+def test_setup_refuses_symlink_destinations(capsys, in_tmp, tmp_path_factory, relative):
     destination = in_tmp / relative
     destination.parent.mkdir(parents=True, exist_ok=True)
     outside = tmp_path_factory.mktemp("outside")
