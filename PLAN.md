@@ -645,7 +645,7 @@ Slices (S30-S34):
 
 | # | Group | Finding | Where | Slice / Status |
 |---|-------|---------|-------|----------------|
-| 1 | Must fix | `publish.yml` and `ci.yml` use mutable action tags instead of full commit SHAs; `main` requires 0 approvals | `.github/workflows/*.yml` | S30 SHA half done (#101); approvals still 0, repo setting |
+| 1 | Must fix | `publish.yml` and `ci.yml` use mutable action tags instead of full commit SHAs; `main` requires 0 approvals | `.github/workflows/*.yml` | S30 SHA half done (#101); approvals 0 by decision (2026-11-29, solo repo) |
 | 2 | Must fix | `Store.archive` does not validate `ID_PATTERN`, writing an event that breaks `rebuild` | `store.py` `archive` | done, S31 (#102) |
 | 3 | Must fix | MCP `get` advertises `scope` in its schema but ignores it in `_get` | `mcp.py` `_get` | done, S31 (#102) |
 | 4 | Must fix | `_has_controls` allows Unicode C1 controls (`0x80-0x9F`) and `U+2028`/`U+2029` | `store.py` `_has_controls` | done, S31 (#102) |
