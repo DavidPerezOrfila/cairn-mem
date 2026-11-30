@@ -2,7 +2,7 @@
 
 ## State and scope
 
-- **State:** `0.18.0` is published (2026-11-27, tag `v0.18.0`, Trusted Publishing). Every round
+- **State:** `0.19.0` is published (2026-11-30, tag `v0.19.0`, Trusted Publishing). Every round
   through S34 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
   are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the open
   follow-up work and the conditions that reopen it live in
@@ -68,7 +68,7 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
 - Publishing goes through `.github/workflows/publish.yml` (Trusted Publishing,
   OIDC, attestations PEP 740): push a tag `v*` and it builds and publishes; no PyPI
   token in the repo. The PyPI pending publisher (owner/repo/workflow
-  `publish.yml`) is registered (`0.18.0` was published this way). Still delete `dist/`
+  `publish.yml`) is registered (`0.19.0` was published this way). Still delete `dist/`
   **and** `build/` when building locally: `uv build` reuses `build/lib` and packages
   modules you already deleted from the tree. One wheel included the old importer
   because of an orphan `build/lib/`.
