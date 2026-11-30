@@ -538,24 +538,28 @@ and 4 unless a sandbox and explicit GitHub/credential controls are configured.
 Recommended order: 1 and 4 in Claude Code; 2 and 5 may run in OpenCode or PI.dev; keep 3
 in Claude Code for the outward-facing release and its existing approvals.
 
-Status 2026-11-29: items 1 (S28.2, `e0462fa`), 2 (S28.3, #95), 3 (release 0.18.0,
-#96 and tag `v0.18.0`) and 5 (coverage gate, #99) are done. Item 4 (Bash save-attribution
-hardening) is complete on `fix/bash-save-attribution-shell-semantics`: steps 1-3 (uv
-directory scoping plus conservative nested `errexit`/`pipefail`/invalid `set` reachability)
-are implemented and green: focused hook suite 407 passed, full suite 972 passed / 11
-skipped / 4 xfailed (987 total), `ruff check src tests bench` clean, `mypy src` clean,
-`git diff --check` clean, total coverage 94 % (hook 92 %), `fail_under = 80` reached.
-Branch is merge-ready; the parent owns the PR, push, CI watch, merge, and the 0.19.0
-release. Steps 1-2 keep both final independent reviews (APPROVE, no in-scope
-HIGH/CRITICAL finding); step 3 review rides with the PR.
+Status 2026-11-30: all five items are done. Items 1 (S28.2, `e0462fa`), 2 (S28.3, #95),
+3 (release 0.18.0, #96 and tag `v0.18.0`) and 5 (coverage gate, #99) closed earlier. Item 4
+(Bash save-attribution hardening) merged as #108 with steps 1-3 (uv directory scoping plus
+conservative nested `errexit`/`pipefail`/invalid `set` reachability): focused hook suite
+407 passed, full suite 972 passed / 11 skipped / 4 xfailed (987 total), `ruff check src
+tests bench` clean, `mypy src` clean, `git diff --check` clean, total coverage 94 % (hook
+92 %), `fail_under = 80` reached. Steps 1-2 keep both final independent reviews (APPROVE,
+no in-scope HIGH/CRITICAL finding); step 3 reviewed with the PR. S32 merged as #105 and the
+Pi harness as #107. `0.19.0` was published 2026-11-30 (`v0.19.0` = `22311a2`, release PR
+#109, publish run [46497679017](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/46497679017),
+success): wheel `cairn_mem-0.19.0-py3-none-any.whl` sha256
+`2a84cd981b662e4cfe466ad012839a4c5ee035d0394bec19a8b46f36bc3810a9`, sdist sha256
+`58b2888ce41f84dcb1be703e6c3c5c95c9dfbfc4f682247c044f90521d5cb4a1`, both uploaded
+19:40 UTC. Verified in a fresh venv: `pip install cairn-mem==0.19.0` reports
+`cairn 0.19.0`, and `init` + `save` + `search` round-trip in an empty directory.
 The published 0.18.0 baseline was 95.22 % (2,258 statements, 108 missed) with
 646 passed, 11 skipped and 4 xfailed. The Bash follow-up measures 94 % total
 (3,214 statements, 198 missed) with 972 passed, 11 skipped and 4 xfailed; the hook
 is 92 % (1,150 statements, 91 missed). CI enforces `fail_under = 80` in all six
 matrix cells without exclusions. The `bench/ab.py`
 temporary-directory debt is closed. The whole-repo audit of 2026-11-28 landed S30, S31,
-S33 and S34 (#101-#104); S32 (multi-session `Stop` hooks) is not started. Findings and
-status in §4.3.
+S32, S33 and S34 (#101-#105). Findings and status in §4.3.
 
 Bash save-attribution hardening recognizes quoted, abbreviated, and escaped
 `--personal`, ignores comments, preserves redirection operators, removes unquoted line
