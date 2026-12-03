@@ -353,11 +353,21 @@ def _escapes_root(anchor_path: str) -> bool:
     )
 
 
+def _git_conflict_marker(line: str) -> bool:
+    stripped = line.rstrip("\r\n")
+    return stripped == "=======" or stripped.startswith(("<<<<<<< ", ">>>>>>> "))
+
+
 def parse_event(line: str, number: int) -> dict:
     """Valida una línea del JSONL antes de aplicarla. Un evento inventado o
     incompleto debe fallar nombrando el fichero y la línea, no con un KeyError
     ni con un IntegrityError del CHECK de SQLite."""
     where = f"events.jsonl line {number + 1}"
+    if _git_conflict_marker(line):
+        raise ValueError(
+            f"{where}: unresolved Git merge conflict marker; resolve the conflict "
+            "and keep one valid JSON event per line"
+        )
     try:
         event = json.loads(line)
     except json.JSONDecodeError as error:

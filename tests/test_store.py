@@ -1256,3 +1256,19 @@ def test_rebuild_still_rejects_invalid_utf8_inside_the_file(root):
     path.write_bytes(b'{"op":"save","body":"\xff\xfe"}\n')
     with pytest.raises(ValueError):
         Store(root)
+
+
+def test_rebuild_reports_git_conflict_markers(root):
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").write_text(
+        '{"op":"save","id":"aaaaaaaaaaaa","ts":1,"kind":"fact","title":"t","body":"b"}\n'
+        "<<<<<<< HEAD\n"
+        '{"op":"save","id":"bbbbbbbbbbbb","ts":2,"kind":"fact","title":"a","body":"b"}\n'
+        "=======\n"
+        '{"op":"save","id":"cccccccccccc","ts":3,"kind":"fact","title":"c","body":"b"}\n'
+        ">>>>>>> branch\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc:
+        Store(root)
+    assert "unresolved Git merge conflict marker" in str(exc.value)

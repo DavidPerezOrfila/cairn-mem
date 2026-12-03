@@ -295,6 +295,19 @@ New capabilities need a measurement that justifies them. `hits`, decay, embeddin
 passive capture stay in the backlog until a benchmark or a real user shows a gap
 ([`PLAN.md`](PLAN.md)).
 
+## Troubleshooting
+
+### Git merge conflicts in `.cairn/events.jsonl`
+
+`events.jsonl` is append-only truth. If two branches append events and Git cannot merge
+them cleanly, resolve the conflict manually and keep **one valid JSON event per line**.
+Do not leave `<<<<<<<`, `=======` or `>>>>>>>` markers in the file. `cairn doctor` and
+`cairn rebuild` fail with an actionable conflict-marker error until the file is repaired.
+
+Avoid `merge=union` as a default driver for `events.jsonl`: it can silently keep both
+sides of a conflict and produce duplicate or semantically invalid event order. After
+resolving a conflict, run `cairn doctor` (and `cairn rebuild` if needed) before pushing.
+
 ## Development
 
 ```bash
