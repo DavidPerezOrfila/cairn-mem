@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import sys
 import time
+import unicodedata
 from itertools import zip_longest
 from pathlib import Path
 
@@ -281,9 +282,12 @@ def reject_secrets(*texts):
 
 def _has_controls(text: str, allowed: str = "") -> bool:
     """Caracteres que `cairn get` imprimiría tal cual: saltos de línea que
-    forjan líneas y escapes de terminal."""
+    forjan líneas, escapes de terminal y controles de formato Unicode (Cf/bidi)."""
     return any(
-        ord(char) < 32 or 127 <= ord(char) <= 159 or char in ("\u2028", "\u2029")
+        ord(char) < 32
+        or 127 <= ord(char) <= 159
+        or char in ("\u2028", "\u2029")
+        or unicodedata.category(char) == "Cf"
         for char in text
         if char not in allowed
     )
@@ -514,6 +518,8 @@ class Store:
             raise ValueError("the title is empty")
         if len(title) > MAX_TITLE:
             raise ValueError(f"title exceeds {MAX_TITLE} characters")
+        if _has_controls(title):
+            raise ValueError("title contains control characters")
         # El borde comparte contrato con parse_event: un body/ancla inválido aquí
         # escribiría un evento que el rebuild rechaza y deja el store ilegible.
         if not isinstance(body, str) or len(body) > MAX_BODY:
@@ -521,12 +527,14 @@ class Store:
                 f"invalid body or exceeds {MAX_BODY} characters; "
                 "split it into two memories"
             )
-        if why is not None and (
-            not isinstance(why, str) or len(why) > MAX_WHY or _has_controls(why, "\n\t")
-        ):
+        if why is not None and not isinstance(why, str):
+            raise ValueError("invalid why")
+        if why is not None and len(why) > MAX_WHY:
+            raise ValueError(f"why exceeds {MAX_WHY} characters")
+        if why is not None and _has_controls(why, "\n\t"):
             # S19: el why comparte contrato con parse_event; \n y \t siguen siendo
             # prosa válida porque la memoria histórica ya los usa.
-            raise ValueError(f"invalid why or exceeds {MAX_WHY} characters")
+            raise ValueError("why contains control characters")
         topic_key = validate_topic(topic_key)
         source = validate_source(source)
         keywords = validate_keywords(keywords)
