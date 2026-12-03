@@ -28,5 +28,14 @@ Only the latest release on PyPI receives fixes.
   (`msvcrt.locking` on Windows, `fcntl.flock` elsewhere) around tail repair and one
   `os.write` per event.
 
+## Operational notes
+
+- `cairn purge <id>` rewrites the current `events.jsonl` and leaves `events.jsonl.bak`.
+  If the purged content was a secret, rotate the credential. If `events.jsonl` was
+  committed/shared, the secret may remain in Git history; purge does not rewrite history.
+- Git merge conflicts in `events.jsonl` must be resolved manually. Keep one valid JSON
+  event per line and remove conflict markers before running cairn. `merge=union` is not a
+  safe default because it can preserve duplicates or invalid semantic ordering.
+
 Out of scope: the contents of memories you chose to commit, and secrets pasted into an
 agent session that never reached `cairn save`.
