@@ -178,7 +178,13 @@ def test_doctor_scans_secrets_in_sessions(capsys, in_tmp):
     run(capsys, "init")
     path = in_tmp / ".cairn" / "sessions.jsonl"
     path.write_text(
-        json.dumps({"op": "session", "id": "aaaaaaaaaaaa", "summary": "token " + "ghp_" + "a" * 36})
+        json.dumps(
+            {
+                "op": "session",
+                "id": "aaaaaaaaaaaa",
+                "summary": "token " + "ghp_" + "a" * 36,
+            }
+        )
         + "\n",
         encoding="utf-8",
     )
@@ -231,3 +237,20 @@ def test_doctor_reports_a_corrupt_db(capsys, in_tmp):
     code, out, _ = run(capsys, "doctor")
 
     assert code == 1 and "fail  index" in out
+
+
+def test_doctor_reports_git_conflict_markers(capsys, in_tmp):
+    run(capsys, "init")
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        '{"op":"save","id":"aaaaaaaaaaaa","ts":1,"kind":"fact","title":"t","body":"b"}\n'
+        "<<<<<<< HEAD\n"
+        '{"op":"save","id":"bbbbbbbbbbbb","ts":2,"kind":"fact","title":"a","body":"b"}\n'
+        "=======\n"
+        ">>>>>>> branch\n",
+        encoding="utf-8",
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 1
+    assert "unresolved Git merge conflict marker" in out
