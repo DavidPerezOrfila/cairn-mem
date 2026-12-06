@@ -707,6 +707,25 @@ Not checked: none of S30-S34 re-ran `bench/ab_write.py`. S32 changes the package
 hooks; `tests/test_setup.py` still pins the installed bytes to the assets, but the
 30/30 measurement was not repeated against the new text.
 
+## 4.4 S35: unresolved Git conflict markers (2026-12-03)
+
+Found after 0.19.0: `events.jsonl` is append-only truth shared through Git, so a merge of
+two branches that both appended events can leave `<<<<<<<`, `=======` and `>>>>>>>` markers
+in the file. The old parse failed with a generic `events.jsonl line N: invalid JSON` and
+said nothing about the fix.
+
+- [x] `store._git_conflict_marker` + `parse_event` reject a marker line naming the file and
+  the line, with the actionable message (resolve the conflict, keep one valid JSON event
+  per line). This covers `rebuild`, every CLI command that opens the store and `doctor`.
+- [x] `tests/test_store.py` and `tests/test_doctor.py` pin the rebuild and the diagnosis.
+- [x] `README.md` "Git merge conflicts in `.cairn/events.jsonl`" and `SECURITY.md`: resolve
+  by hand, do not leave markers, `merge=union` is not a safe default, run `cairn doctor`
+  before pushing.
+- [x] Merged as PR #112 (`1b719ee` fix, `ff4a2d4` docs), merge commit `f3dd45d`.
+- [ ] **Unreleased.** `0.19.1` carries it (S37). Gate measured on `main` 2026-12-06:
+  `974 passed, 11 skipped, 4 xfailed` (989 collected), `git diff --check` clean.
+- [ ] Re-measurement of the packaged `Stop` hooks is still open from §4.3 (S38).
+
 ## 5. Backlog (closed with evidence, 2026-11-16)
 
 Every item was measured on 2026-11-10 and 2026-11-16 (numbers in
