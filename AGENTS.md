@@ -2,12 +2,11 @@
 
 ## State and scope
 
-- **State:** `0.19.0` is published (2026-11-30, tag `v0.19.0`, Trusted Publishing). Every round
-  through S35 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
-  are implemented, and the 80 % coverage gate is fixed in CI. S35 (unresolved Git conflict
-  markers in `events.jsonl`) is merged on `main` (`f3dd45d`, PR #112) but not released yet;
-  the next release is `0.19.1` (PLAN.md §4.4). The changelog, the open
-  follow-up work and the conditions that reopen it live in
+- **State:** `0.19.1` is published (2026-12-06, tag `v0.19.1`, Trusted Publishing); a patch
+  carrying S35 (unresolved Git conflict markers in `events.jsonl`) and its docs (§4.4).
+  Every round through S36 is implemented, the Pi harness is merged, Bash save-attribution
+  steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the
+  open follow-up work and the conditions that reopen it live in
   `PLAN.md` §4, §4.1, §4.3, §4.4 and §5; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
@@ -71,7 +70,7 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
 - Publishing goes through `.github/workflows/publish.yml` (Trusted Publishing,
   OIDC, attestations PEP 740): push a tag `v*` and it builds and publishes; no PyPI
   token in the repo. The PyPI pending publisher (owner/repo/workflow
-  `publish.yml`) is registered (`0.19.0` was published this way). Still delete `dist/`
+  `publish.yml`) is registered (`0.19.1` was published this way). Still delete `dist/`
   **and** `build/` when building locally: `uv build` reuses `build/lib` and packages
   modules you already deleted from the tree. One wheel included the old importer
   because of an orphan `build/lib/`.

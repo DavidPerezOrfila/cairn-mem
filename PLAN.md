@@ -722,10 +722,20 @@ said nothing about the fix.
   leave markers, `merge=union` is not a safe default, run `cairn doctor` before pushing.
   `SECURITY.md` carries the same rule as an operational note.
 - [x] Merged as PR #112 (`1b719ee` fix, `ff4a2d4` docs), merge commit `f3dd45d`.
-- [ ] **Unreleased.** `0.19.1` carries it (S37). Gate measured 2026-12-06 on the docs-only
+- [x] **Released in `0.19.1`** (S37). Gate measured 2026-12-06 on the docs-only
   branch over `main`: `974 passed, 11 skipped, 4 xfailed` (989 collected),
   `git diff --check` clean.
 - [ ] Re-measurement of the packaged `Stop` hooks is still open from §4.3 (S38).
+
+**0.19.1 release:** 2026-12-06 on PyPI and tag `v0.19.1`, published from GitHub Actions
+with Trusted Publishing (run [47685353637](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/47685353637),
+success; release PR #116). Contents: S35 (unresolved Git conflict markers in `events.jsonl`)
+and its docs (§4.4), plus the setup-uv action bump to 10.4.2. No schema change. Wheel
+sha256 `baffe03e69b020b3f249dc5eac774b0637c3b7fa402a63b6dceeb93fd23e284a`, sdist sha256
+`e624f9dbdccdafcb3d228f7c50d87ac6cb20828530dccd7664ca9f8754d55452`, both uploaded
+18:27 UTC. Verified in a fresh venv: `pip install cairn-mem==0.19.1` reports
+`cairn 0.19.1`, and `init` + `save` + `search` + `doctor` (exit 0) round-trip in an empty
+directory.
 
 ## 5. Backlog (closed with evidence, 2026-11-16)
 
