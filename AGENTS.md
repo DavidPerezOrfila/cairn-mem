@@ -3,21 +3,24 @@
 ## State and scope
 
 - **State:** `0.19.0` is published (2026-11-30, tag `v0.19.0`, Trusted Publishing). Every round
-  through S34 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
-  are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the open
+  through S35 is implemented, the Pi harness is merged, Bash save-attribution steps 1-3
+  are implemented, and the 80 % coverage gate is fixed in CI. S35 (unresolved Git conflict
+  markers in `events.jsonl`) is merged on `main` (`f3dd45d`, PR #112) but not released yet;
+  the next release is `0.19.1` (PLAN.md §4.4). The changelog, the open
   follow-up work and the conditions that reopen it live in
-  `PLAN.md` §4, §4.1 and §5; this file carries the current contract only, never a
+  `PLAN.md` §4, §4.1, §4.3, §4.4 and §5; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (987 cases: 972 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (989 cases: 974 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
   Git-excluded backup, incremental sync, retrieval, the paraphrase gate for `keywords`,
   the secrets corpus, dedupe/pin/purge/topics/history, the golden set, the integrity audit
-  fixes, `doctor`, `setup`/`export`, `CAIRN_LANG`, the write-side A/B detection and
+  fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, `setup`/`export`,
+  `CAIRN_LANG`, the write-side A/B detection and
   resumable rows, the Claude Code `Stop` arm, the `setup` hook install path for both
   harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval and
   its real-store damage gate, and direct Claude Code hook parsing/attribution/state
@@ -125,7 +128,11 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   (the historical multi-line `why` tolerates `\n` and `\t`), `why` ≤ 2000, `anchor_path`
   ≤ 500, `anchor_hash` ≤ 64. Only a torn tail (the file does not end in `\n`)
   is tolerated, and `store.decode_jsonl` trims it before decoding so a crash inside a
-  multi-byte character is tolerated too (a bad byte mid-file still fails).
+  multi-byte character is tolerated too (a bad byte mid-file still fails). An unresolved
+  Git conflict marker (`<<<<<<< `, `>>>>>>> `, a bare `=======`) is not a torn tail:
+  `parse_event` rejects it naming the file and the line, because `merge=union` on
+  `events.jsonl` interleaves two branches' events and the resulting log must be fixed by
+  hand, not replayed.
 - `Store.save` enforces the same contract as `parse_event` at the write edge: `body` must be
   a `str` (a `None` or an int used to crash with `TypeError` or write an unrebuildable
   event), and `anchor_path`/`anchor_hash` must be strings within `MAX_ANCHOR_PATH`/
