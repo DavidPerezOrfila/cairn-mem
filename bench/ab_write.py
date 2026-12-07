@@ -168,22 +168,27 @@ def wilson(wins: int, total: int, z: float = 1.96) -> tuple[float, float]:
     )
 
 
-def _run_cc(directory: Path, prompt: str, timeout: int = 900) -> dict:
+def _run_cc(
+    directory: Path, prompt: str, timeout: int = 900, model: str | None = None
+) -> dict:
     """Una sesión headless de Claude Code. El contador de tokens es el `usage`
     acumulado del resultado (input + output + cache), el mismo metro en los dos brazos;
     `tools` aquí son turnos agénticos (`num_turns`), no llamadas a herramientas. Sin
     `--dangerously-skip-permissions`: la allowlist da al agente justo lo que pide la
     tarea (editar, correr los tests y guardar con cairn), y lo demás se deniega."""
+    command = [
+        "claude",
+        "-p",
+        prompt,
+        "--output-format",
+        "json",
+        "--allowedTools",
+        "Edit,Write,Bash(python -m pytest:*),Bash(pytest:*),Bash(cairn:*)",
+    ]
+    if model:
+        command += ["--model", model]
     proc = subprocess.run(
-        [
-            "claude",
-            "-p",
-            prompt,
-            "--output-format",
-            "json",
-            "--allowedTools",
-            "Edit,Write,Bash(python -m pytest:*),Bash(pytest:*),Bash(cairn:*)",
-        ],
+        command,
         cwd=directory,
         check=False,
         capture_output=True,
@@ -295,6 +300,11 @@ def main(argv=None) -> int:
         help="el CLI del agente que corre la sesión",
     )
     parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="modelo del CLI (opencode y claude-code); sin él, el configurado por el usuario",
+    )
     # Cada fila se escribe al terminar su sesión: un corte a mitad de corrida
     # conserva lo ya medido (ronda 4 se midió contra un límite de sesión).
     parser.add_argument(
@@ -304,6 +314,8 @@ def main(argv=None) -> int:
         help="fichero NDJSON donde aterriza cada fila al terminar su sesión",
     )
     ns = parser.parse_args(argv)
+    if ns.model and ns.harness == "pi":
+        parser.error("--model no está soportado para el arnés pi")
     arms = [arm.strip() for arm in ns.arms.split(",") if arm.strip()]
     runner = {
         "claude-code": _run_cc,
@@ -327,7 +339,10 @@ def main(argv=None) -> int:
                     _prepare(project, arm, harness=ns.harness)
                     events = project / ".cairn" / "events.jsonl"
                     before = _save_ids(events)
-                    result = runner(project, TASK, timeout=timeout)
+                    if ns.model:
+                        result = runner(project, TASK, timeout=timeout, model=ns.model)
+                    else:
+                        result = runner(project, TASK, timeout=timeout)
                     gotchas = _gotcha_saves(events, before)
                     row = {
                         "arm": arm,

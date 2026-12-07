@@ -176,6 +176,61 @@ def test_pi_harness_is_accepted_by_the_cli(monkeypatch, tmp_path):
     assert module.main(["--harness", "pi", "--arms", "empty", "--reps", "0"]) == 0
 
 
+def test_model_flag_reaches_the_opencode_command(monkeypatch, tmp_path):
+    module = _module("ab_write")
+    monkeypatch.setattr(tempfile, "mkdtemp", lambda **kwargs: str(tmp_path / "run"))
+    seen = []
+
+    def fake_run(directory, prompt, timeout=240, model=None):
+        seen.append(model)
+        return {"answer": "", "tokens": 0, "tools": 0, "exit": 0}
+
+    monkeypatch.setattr(module, "_run", fake_run)
+    assert module.main(["--arms", "empty", "--reps", "1", "--model", "p/m"]) == 0
+    assert seen == ["p/m"]
+
+
+def test_model_flag_reaches_the_ab_command(monkeypatch, tmp_path):
+    module = _module("ab")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module._run(tmp_path, "pregunta", model="p/m")
+    assert calls[0] == [
+        "opencode",
+        "run",
+        "--auto",
+        "--format",
+        "json",
+        "--model",
+        "p/m",
+        "pregunta",
+    ]
+
+
+def test_model_flag_reaches_the_claude_command(monkeypatch, tmp_path):
+    module = _module("ab_write")
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0, "{}", "")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    module._run_cc(tmp_path, "tarea", model="p/m")
+    assert calls[0][-2:] == ["--model", "p/m"]
+
+
+def test_pi_rejects_the_model_flag():
+    module = _module("ab_write")
+    with pytest.raises(SystemExit):
+        module.main(["--harness", "pi", "--model", "p/m", "--reps", "0"])
+
+
 def test_all_hooks_share_the_frozen_nudge():
     from cairn_mem.setup import CC_HOOK_ASSET, HOOK_ASSET, PI_HOOK_ASSET
 

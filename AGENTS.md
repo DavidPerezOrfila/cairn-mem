@@ -5,14 +5,17 @@
 - **State:** `0.19.1` is published (2026-12-06, tag `v0.19.1`, Trusted Publishing); a patch
   carrying S35 (unresolved Git conflict markers in `events.jsonl`) and its docs (§4.4).
   Every round through S36 is implemented, the Pi harness is merged, Bash save-attribution
-  steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. The changelog, the
+  steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. S38 (re-measurement
+  of the packaged `Stop` hooks) is open: its protocol and the `--model` bench flag are in
+  place, the Claude Code runs are recorded, and OpenCode is blocked on `--auto` permissions
+  (see `PLAN.md` §4.4). The changelog, the
   open follow-up work and the conditions that reopen it live in
   `PLAN.md` §4, §4.1, §4.3, §4.4 and §5; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (989 cases: 974 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (993 cases: 978 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its

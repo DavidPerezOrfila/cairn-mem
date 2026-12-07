@@ -725,7 +725,16 @@ said nothing about the fix.
 - [x] **Released in `0.19.1`** (S37). Gate measured 2026-12-06 on the docs-only
   branch over `main`: `974 passed, 11 skipped, 4 xfailed` (989 collected),
   `git diff --check` clean.
-- [ ] Re-measurement of the packaged `Stop` hooks is still open from §4.3 (S38).
+- [ ] **S38, re-measurement of the packaged `Stop` hooks, is still open.** Tooling and
+  protocol are done (`bench/ab_write.py --model`, "Round 6" in
+  [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md)), and the Claude Code runs of
+  2026-12-06/07 are recorded in [`docs/AB_RESULTS.md`](docs/AB_RESULTS.md); no run passes
+  criteria 1-6 (A 19/30 fails criteria 1 and 3, with its control contaminated by
+  permission-denied sessions; B 26/30 fails criterion 2), so they do not replace round 4's
+  30/30. OpenCode is blocked: v2.4.5 rejects the task's `shell` calls with
+  `--auto` (`permission.rejected`), the recorded run exited non-zero in 60/60 sessions, and
+  the paid model quota is exhausted on this machine. Finish it on a machine/config where
+  `--auto` approves those commands and the model has quota, then tick this box.
 
 **0.19.1 release:** 2026-12-06 on PyPI and tag `v0.19.1`, published from GitHub Actions
 with Trusted Publishing (run [47685353637](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/47685353637),

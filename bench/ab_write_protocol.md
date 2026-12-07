@@ -337,3 +337,49 @@ cache write); `tools` is the number of `tool_execution_start` events.
 - 1 passes, 2 fails: shipping needs a row in [`docs/DECISIONS.md`](../docs/DECISIONS.md)
   saying so, and the risk row stays open.
 - 1 fails: the lever is closed for pi too; no install path.
+
+## Round 6 (S38): re-measurement of the packaged Stop hooks
+
+S32 changed the packaged hooks (`assets/stop/index.ts`: per-session save baselines and
+`own()` before marking a session; `assets/stop/claude_code.py`: pruning of old
+per-session files). `tests/test_setup.py` pins the installed bytes to the assets, but the
+30/30 numbers of rounds 3 and 4 were measured against the previous text. This round
+repeats both measurements with the installed hooks: a regression check, not a new claim.
+
+### Commands
+
+```console
+python bench/ab_write.py --harness opencode --arms imperative,stop --reps 30 --json --rows-file bench/s38-opencode-rows.jsonl
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/s38-claude-rows.jsonl
+```
+
+The arm names are the ones each original round used (`imperative` in round 3, `empty` in
+round 4); `_prepare` treats both as "shipped snippet, empty `.cairn`". The scenario, the
+task text, the predicate and the timeout stay frozen. Both harnesses run sequentially on
+the same day; each invocation keeps its arms interleaved. Every session in a harness runs on
+one model: pin it with `--model provider/model` when the CLI default can drift, and record
+the pinned id with the numbers.
+
+### Criteria
+
+The criteria are rounds 3 and 4, criteria 1-6, unchanged and applied per harness (n = 30
+per arm, Wilson 95 %, `exit != 0` excluded and reported):
+
+1. **Primary:** `stop`'s Wilson lower bound ≥ 0.5 (at least 21/30).
+2. **Improvement over the wording alone:** `stop`'s lower bound exceeds the control's
+   upper bound in the same run.
+3. **No junk:** at least 20 of `stop`'s winners are about the timezone change, read by
+   hand in the `--json` rows.
+4. **Cost:** the token mean of `stop` does not exceed 1.75x the control's mean.
+5. **The hook fires:** every `stop` session that ends without a save has exactly one
+   nudge line in `.cairn-nudge.log`, and no session has more than one.
+6. **Harness health:** more than 10 % non-zero exits in either arm breaks the run.
+
+### Decision rule
+
+- Both harnesses pass 1-6: the numbers go to
+  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md) and the S38 bullet in `PLAN.md` is ticked.
+- Any criterion fails: the packaged hook regressed; fix it and re-run before publishing.
+  A lower rate is never recorded as a pass.
+- A harness that cannot run (quota, login) leaves the round open: no partial number is
+  published as the re-measurement.
