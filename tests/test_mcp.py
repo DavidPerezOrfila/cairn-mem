@@ -528,6 +528,23 @@ def test_save_rejects_non_string_why():
     assert "why" in text(response)
 
 
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("title", "ti\u200btle"),
+        ("body", "bo\u202edy"),
+        ("why", "wh\ufeffy"),
+        ("topic", "to\u2066pic"),
+    ],
+)
+def test_save_rejects_cf_format_controls(field, value):
+    kwargs = {"kind": "fact", "title": "T", "body": "B"}
+    kwargs[field] = value
+    response = call(Server(), "save", **kwargs)
+    assert response["result"]["isError"] is True
+    assert "control" in text(response).lower()
+
+
 def test_initialize_falls_back_to_supported_version():
     server = Server()
     response = server.handle(

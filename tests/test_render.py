@@ -156,3 +156,39 @@ def test_l0_marks_missing_and_oversized_anchors_in_the_parallel_path(tmp_path):
     out = render.render_l0(s)
     assert "ancla ausente" in out and "ancla enorme" in out
     assert out.count(render.STALE_MARK) == 2
+
+
+def test_l0_strips_cf_format_controls_as_second_layer():
+    """S36: defensa read-side ante DBs contaminadas antes del hardening Cf."""
+    from cairn_mem.render import _line
+
+    row = {
+        "id": "aaaaaaaaaaaa",
+        "kind": "fact",
+        "topic_key": "real\u200btopic",
+        "title": "ti\u202etle",
+        "body": "bo\u200edy\ufeff",
+    }
+    line = _line(row)
+    assert "\u200b" not in line
+    assert "\u202e" not in line
+    assert "\ufeff" not in line
+    assert "realtopic" in line
+    assert "title" in line
+    assert "body" in line
+
+
+def test_l0_keeps_zwj_emoji_and_zwnj():
+    """ZWJ/ZWNJ son Cf legítimos: el strip read-side no los elimina."""
+    from cairn_mem.render import _line
+
+    row = {
+        "id": "aaaaaaaaaaaa",
+        "kind": "fact",
+        "topic_key": None,
+        "title": "familia 👨\u200d👩\u200d👧",
+        "body": "zwnj a\u200cb",
+    }
+    line = _line(row)
+    assert "👨\u200d👩\u200d👧" in line
+    assert "a\u200cb" in line

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from cairn_mem.jsonl import append_jsonl
-from cairn_mem.store import ID_PATTERN, decode_jsonl, reject_secrets
+from cairn_mem.store import ID_PATTERN, _has_controls, decode_jsonl, reject_secrets
 
 MAX_SUMMARY = 20000
 WINDOW = 64 * 1024
@@ -34,7 +34,7 @@ def _session_record(raw: bytes):
         event = json.loads(line.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
-    if _is_session(event):
+    if _is_session(event) and not _has_controls(event["summary"], "\n\t"):
         return event
     return None
 
@@ -72,6 +72,8 @@ class Sessions:
         if len(summary) > MAX_SUMMARY:
             raise ValueError(f"the summary exceeds {MAX_SUMMARY} characters")
         reject_secrets(summary)
+        if _has_controls(summary, "\n\t"):
+            raise ValueError("the summary contains control characters")
         return summary
 
     def get(self, id: str):
@@ -139,6 +141,10 @@ class Sessions:
                 if number == last and torn_tail:
                     continue
                 raise ValueError(f"{where}: invalid session")
+            if _has_controls(event["summary"], "\n\t"):
+                if number == last and torn_tail:
+                    continue
+                raise ValueError(f"{where}: contains control characters")
             # El nº de línea desempata: dos recaps en el mismo ns siguen el orden
             # del append en vez de un id aleatorio.
             records[event["id"]] = (number, event)

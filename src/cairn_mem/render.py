@@ -1,5 +1,6 @@
 """L0: MEMORY.md determinista con presupuesto de caracteres."""
 
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -73,13 +74,21 @@ def _prewarm(rows: list[dict], root: Path) -> dict:
         return dict(entry for entry in pool.map(load, paths) if entry)
 
 
+def _strip_cf(text: str) -> str:
+    # ZWJ/ZWNJ se conservan: son Cf legítimos (emoji, persa/árabe).
+    return "".join(
+        ch for ch in text if unicodedata.category(ch) != "Cf" or ch in "\u200c\u200d"
+    )
+
+
 def _line(row: dict) -> str:
-    body = " ".join(row["body"].split())[:EXCERPT]
-    # Un evento externo puede traer saltos de línea: el L0 no admite líneas inyectadas.
-    mid = " ".join(str(row["id"]).split())
-    title = " ".join(str(row["title"]).split())
+    body = " ".join(_strip_cf(row["body"]).split())[:EXCERPT]
+    # Un evento externo puede traer saltos de línea o Cf/bidi: el L0 no admite
+    # líneas inyectadas ni controles de formato.
+    mid = " ".join(_strip_cf(str(row["id"])).split())
+    title = " ".join(_strip_cf(str(row["title"])).split())
     topic = ""
     if row.get("topic_key"):
-        topic = f"[{' '.join(str(row['topic_key']).split())[:MAX_TOPIC]}] "
+        topic = f"[{' '.join(_strip_cf(str(row['topic_key'])).split())[:MAX_TOPIC]}] "
     mark = PIN_MARK if row.get("pinned") else ""
     return f"- {mark}[{mid}] {row['kind']}: {topic}{title} — {body}"

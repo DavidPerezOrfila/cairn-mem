@@ -437,6 +437,70 @@ def test_save_rejects_c1_and_unicode_line_separators(store, body):
         store.save(kind="fact", title="safe", body=body)
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "zero\u200bwidth",  # Cf ZWSP
+        "bidi\u202eoverride",  # Cf RLO
+        "lrm\u200emark",  # Cf LRM
+        "isolate\u2066text\u2069",  # Cf bidi isolates
+        "bom\ufeffhere",  # Cf ZWNBSP/BOM
+        "soft\u00adhyphen",  # Cf SHY
+    ],
+)
+@pytest.mark.parametrize(
+    "field", ["title", "body", "why", "topic_key", "source", "keywords"]
+)
+def test_save_rejects_cf_format_controls(store, field, payload):
+    kwargs = {"kind": "fact", "title": "safe", "body": "ok"}
+    kwargs[field] = payload
+    with pytest.raises(ValueError, match="control"):
+        store.save(**kwargs)
+
+
+def test_save_accepts_zwj_emoji_and_zwnj(store, root):
+    """ZWJ/ZWNJ son Cf pero texto legítimo (emoji, persa/árabe): no se vetan."""
+    mid = store.save(
+        kind="fact", title="familia 👨\u200d👩\u200d👧", body="zwnj a\u200cb"
+    )
+    got = Store(root).get(mid)
+    assert got["title"] == "familia 👨\u200d👩\u200d👧"
+    assert got["body"] == "zwnj a\u200cb"
+
+
+def test_parse_event_names_the_offender_codepoint(root):
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").touch()
+    _append_event(
+        root,
+        op="save",
+        id="aaaaaaaabbbb",
+        ts=1,
+        kind="fact",
+        title="t",
+        body="bidi\u202eoverride",
+    )
+    with pytest.raises(ValueError, match=r"U\+202E"):
+        Store(root)
+
+
+def test_parse_event_accepts_zwj_and_zwnj(root):
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").touch()
+    _append_event(
+        root,
+        op="save",
+        id="cccccccccccc",
+        ts=1,
+        kind="fact",
+        title="ok 👨\u200d👩",
+        body="a\u200cb",
+    )
+    got = Store(root).get("cccccccccccc")
+    assert got["title"] == "ok 👨\u200d👩"
+    assert got["body"] == "a\u200cb"
+
+
 def test_rebuild_does_not_certify_events_written_during_it(root, monkeypatch):
     """Un append externo a mitad del rebuild no puede darse por aplicado."""
     s = Store(root)
@@ -1143,6 +1207,14 @@ def test_parse_event_rejects_source_beyond_write_limits(root, bad):
         ("topic_key", "k" * 101),
         ("anchor_path", "p" * 501),
         ("body", "escape\x1b[2J"),
+        ("title", "zero\u200bwidth"),
+        ("body", "bidi\u202eoverride"),
+        ("why", "lrm\u200emark"),
+        ("topic_key", "iso\u2066late"),
+        ("source", "bom\ufeffsrc"),
+        ("keywords", "soft\u00adhyphen"),
+        ("anchor_path", "a\u200b.py"),
+        ("anchor_hash", "0" * 39 + "\u200b"),
         ("anchor_path", "//servidor/recurso/src/auth.py"),
         ("anchor_path", "../fuera.py"),
         ("anchor_path", "C:/fuera.py"),
