@@ -280,17 +280,35 @@ def reject_secrets(*texts):
             )
 
 
+# ZWJ/ZWNJ son Cf pero texto legítimo (secuencias emoji, persa/árabe): no
+# reordenan ni ocultan, así que no entran en la denylist de ofuscación.
+_CF_JOINERS = "\u200c\u200d"
+
+
+def _control_char(text: str, allowed: str = "") -> str | None:
+    """Primer carácter que `cairn get` imprimiría tal cual y forjaría u
+    ofuscaría: C0/C1, escapes de terminal, separadores Unicode y Cf (salvo
+    ZWJ/ZWNJ y lo que diga `allowed`)."""
+    for char in text:
+        if char in allowed or char in _CF_JOINERS:
+            continue
+        if (
+            ord(char) < 32
+            or 127 <= ord(char) <= 159
+            or char in ("\u2028", "\u2029")
+            or unicodedata.category(char) == "Cf"
+        ):
+            return char
+    return None
+
+
 def _has_controls(text: str, allowed: str = "") -> bool:
-    """Caracteres que `cairn get` imprimiría tal cual: saltos de línea que
-    forjan líneas, escapes de terminal y controles de formato Unicode (Cf/bidi)."""
-    return any(
-        ord(char) < 32
-        or 127 <= ord(char) <= 159
-        or char in ("\u2028", "\u2029")
-        or unicodedata.category(char) == "Cf"
-        for char in text
-        if char not in allowed
-    )
+    return _control_char(text, allowed) is not None
+
+
+def _control_detail(text: str, allowed: str = "") -> str:
+    char = _control_char(text, allowed)
+    return f"; control U+{ord(char):04X}" if char else ""
 
 
 def _content_tokens(text: str) -> frozenset:
@@ -400,12 +418,10 @@ def parse_event(line: str, number: int) -> dict:
             "anchor_path": MAX_ANCHOR_PATH,
             "anchor_hash": MAX_ANCHOR_HASH,
         }[key]
-        if (
-            not isinstance(value, str)
-            or len(value) > limit
-            or _has_controls(value, allowed)
-        ):
+        if not isinstance(value, str) or len(value) > limit:
             raise ValueError(f"{where}: invalid {key}")
+        if _has_controls(value, allowed):
+            raise ValueError(f"{where}: invalid {key}{_control_detail(value, allowed)}")
     anchor = event.get("anchor_path")
     if anchor is not None and _escapes_root(anchor):
         raise ValueError(f"{where}: invalid anchor_path (must be project-relative)")
@@ -417,14 +433,15 @@ def parse_event(line: str, number: int) -> dict:
         if event.get("kind") not in KINDS:
             raise ValueError(f"{where}: invalid kind")
         title, body = event.get("title"), event.get("body")
-        if not isinstance(title, str) or len(title) > MAX_TITLE or _has_controls(title):
+        if not isinstance(title, str) or len(title) > MAX_TITLE:
             raise ValueError(f"{where}: invalid title or exceeds {MAX_TITLE}")
-        if (
-            not isinstance(body, str)
-            or len(body) > MAX_BODY
-            or _has_controls(body, "\n\t")
-        ):
+        if _has_controls(title):
+            raise ValueError(f"{where}: invalid title{_control_detail(title)}")
+        if not isinstance(body, str) or len(body) > MAX_BODY:
             raise ValueError(f"{where}: invalid body or exceeds {MAX_BODY}")
+        if _has_controls(body, "\n\t"):
+            detail = _control_detail(body, "\n\t")
+            raise ValueError(f"{where}: invalid body{detail}")
     return event
 
 
@@ -519,7 +536,9 @@ class Store:
         if len(title) > MAX_TITLE:
             raise ValueError(f"title exceeds {MAX_TITLE} characters")
         if _has_controls(title):
-            raise ValueError("title contains control characters")
+            raise ValueError(
+                f"title contains control characters{_control_detail(title)}"
+            )
         # El borde comparte contrato con parse_event: un body/ancla inválido aquí
         # escribiría un evento que el rebuild rechaza y deja el store ilegible.
         if not isinstance(body, str) or len(body) > MAX_BODY:
@@ -534,7 +553,8 @@ class Store:
         if why is not None and _has_controls(why, "\n\t"):
             # S19: el why comparte contrato con parse_event; \n y \t siguen siendo
             # prosa válida porque la memoria histórica ya los usa.
-            raise ValueError("why contains control characters")
+            detail = _control_detail(why, "\n\t")
+            raise ValueError(f"why contains control characters{detail}")
         topic_key = validate_topic(topic_key)
         source = validate_source(source)
         keywords = validate_keywords(keywords)
@@ -553,7 +573,8 @@ class Store:
         ):
             raise ValueError(f"invalid anchor_hash or exceeds {MAX_ANCHOR_HASH}")
         if body is not None and _has_controls(body, "\n\t"):
-            raise ValueError("body contains control characters")
+            detail = _control_detail(body, "\n\t")
+            raise ValueError(f"body contains control characters{detail}")
         mid = id or secrets.token_hex(6)
         if ID_PATTERN.fullmatch(mid) is None:
             raise ValueError("id must be 12 lowercase hex characters")

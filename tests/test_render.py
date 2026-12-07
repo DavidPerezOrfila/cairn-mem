@@ -176,3 +176,19 @@ def test_l0_strips_cf_format_controls_as_second_layer():
     assert "realtopic" in line
     assert "title" in line
     assert "body" in line
+
+
+def test_l0_keeps_zwj_emoji_and_zwnj():
+    """ZWJ/ZWNJ son Cf legítimos: el strip read-side no los elimina."""
+    from cairn_mem.render import _line
+
+    row = {
+        "id": "aaaaaaaaaaaa",
+        "kind": "fact",
+        "topic_key": None,
+        "title": "familia 👨\u200d👩\u200d👧",
+        "body": "zwnj a\u200cb",
+    }
+    line = _line(row)
+    assert "👨\u200d👩\u200d👧" in line
+    assert "a\u200cb" in line

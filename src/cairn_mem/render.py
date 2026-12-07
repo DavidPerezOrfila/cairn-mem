@@ -75,7 +75,10 @@ def _prewarm(rows: list[dict], root: Path) -> dict:
 
 
 def _strip_cf(text: str) -> str:
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    # ZWJ/ZWNJ se conservan: son Cf legítimos (emoji, persa/árabe).
+    return "".join(
+        ch for ch in text if unicodedata.category(ch) != "Cf" or ch in "\u200c\u200d"
+    )
 
 
 def _line(row: dict) -> str:

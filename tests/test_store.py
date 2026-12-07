@@ -458,6 +458,49 @@ def test_save_rejects_cf_format_controls(store, field, payload):
         store.save(**kwargs)
 
 
+def test_save_accepts_zwj_emoji_and_zwnj(store, root):
+    """ZWJ/ZWNJ son Cf pero texto legítimo (emoji, persa/árabe): no se vetan."""
+    mid = store.save(
+        kind="fact", title="familia 👨\u200d👩\u200d👧", body="zwnj a\u200cb"
+    )
+    got = Store(root).get(mid)
+    assert got["title"] == "familia 👨\u200d👩\u200d👧"
+    assert got["body"] == "zwnj a\u200cb"
+
+
+def test_parse_event_names_the_offender_codepoint(root):
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").touch()
+    _append_event(
+        root,
+        op="save",
+        id="aaaaaaaabbbb",
+        ts=1,
+        kind="fact",
+        title="t",
+        body="bidi\u202eoverride",
+    )
+    with pytest.raises(ValueError, match=r"U\+202E"):
+        Store(root)
+
+
+def test_parse_event_accepts_zwj_and_zwnj(root):
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").touch()
+    _append_event(
+        root,
+        op="save",
+        id="cccccccccccc",
+        ts=1,
+        kind="fact",
+        title="ok 👨\u200d👩",
+        body="a\u200cb",
+    )
+    got = Store(root).get("cccccccccccc")
+    assert got["title"] == "ok 👨\u200d👩"
+    assert got["body"] == "a\u200cb"
+
+
 def test_rebuild_does_not_certify_events_written_during_it(root, monkeypatch):
     """Un append externo a mitad del rebuild no puede darse por aplicado."""
     s = Store(root)
