@@ -15,7 +15,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (993 cases: 978 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1053 cases: 1038 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
