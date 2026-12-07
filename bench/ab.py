@@ -101,9 +101,14 @@ def _prepare(directory: Path, arm: str) -> None:
             store.save(kind=kind, title=title, body=body, why="convencion del equipo")
 
 
-def _run(directory: Path, prompt: str, timeout: int = 240) -> dict:
+def _run(
+    directory: Path, prompt: str, timeout: int = 240, model: str | None = None
+) -> dict:
+    command = ["opencode", "run", "--auto", "--format", "json"]
+    if model:
+        command += ["--model", model]
     proc = subprocess.run(
-        ["opencode", "run", "--auto", "--format", "json", prompt],
+        [*command, prompt],
         cwd=directory,
         check=False,
         capture_output=True,

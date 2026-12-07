@@ -286,3 +286,67 @@ remain, `doctor` clean apart from the two known `secrets` fails). Two grade gaps
 the grader counts cairn tool calls but not `shell` side effects, and `CAIRN_DIR` pins the
 CLI but not the agent. The negative cases need containment (or side-effect grading) before
 the next full run.
+
+# Write-side A/B, round 6 (S38): packaged Stop hooks re-measured (2026-12-07)
+
+Regression check of the hooks changed in S32 against the 30/30 of rounds 3 and 4. The
+protocol is "Round 6" in [`bench/ab_write_protocol.md`](../bench/ab_write_protocol.md),
+written before these runs. The Claude CLI resolved `claude-sonnet-5-5` in every session;
+the id was read from the CLI transcripts (`~/.claude/projects`) because the row files do not
+carry the model, and the commands below did not pass `--model`. The next run must pin it.
+OpenCode was v2.4.5.
+
+## Claude Code
+
+```console
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/s38-claude-rows.jsonl
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/s38-claude-rerun-rows.jsonl
+```
+
+| Run | Arm | Saved | Wilson 95 % | Tokens (mean) | Turns (mean) | Nudged |
+| --- | --- | ----- | ----------- | ------------- | ------------ | ------ |
+| A (2026-12-06) | `empty` | 0/30 | 0.000-0.114 | 532,020 | 15.0 | 0 |
+| A | `stop` | 19/30 | 0.455-0.781 | 741,111 | 20.6 | 29 |
+| B (2026-12-07) | `empty` | 17/30 | 0.392-0.726 | 250,241 | 14.2 | 0 |
+| B | `stop` | 26/30 | 0.703-0.947 | 272,032 | 15.1 | 18 |
+
+Criteria 1-6 of the protocol, applied to each run:
+
+| # | Criterion | Run A | Run B |
+| --- | --------- | ----- | ----- |
+| 1 | `stop` lower bound >= 0.5 | FAIL (0.455) | PASS (0.703) |
+| 2 | `stop` lower > control upper | PASS (0.455 > 0.114) | FAIL (0.703 < 0.726) |
+| 3 | No junk (>= 20 winners) | FAIL (19 winners) | PASS (26 winners) |
+| 4 | Cost <= 1.75x | PASS (1.39x) | PASS (1.09x) |
+| 5 | One nudge per unsaved `stop` session | PASS (11/11) | PASS (4/4) |
+| 6 | Harness health | PASS (60/60 `exit == 0`) | PASS (60/60 `exit == 0`) |
+
+Neither run passes all six. Run A's `empty` control is also contaminated: 7 of its 30
+sessions report that `shell` calls needed approval that headless mode never gave ("Bash
+requires your approval", "blocked by permissions"), so its 0/30 is not a clean control and
+run A is reported for completeness, not as the decision. Run B has 3 such sessions in the
+control. The control still moved from 0/30 to 17/30 with the same model and scenario, so at
+n = 30 the paired comparison cannot separate the hook from that drift: run A misses
+criterion 1 by 0.045 and run B misses criterion 2 by 0.023. The hook still raises the rate
+in both runs (0 -> 19 and 17 -> 26), and criterion 5 confirms it fires exactly once per
+unsaved session; what is missing is a clean pass of the frozen criteria. Round 4's 30/30 is
+not replaced by these numbers.
+
+## OpenCode
+
+No number is published. On OpenCode 2.4.5, `opencode run --auto` rejects `shell` calls
+(a one-prompt probe dies with
+`{"type":"permission.rejected","message":"Permission denied: shell"}`), and the recorded run
+has `exit != 0` in all 60 sessions, three of which did complete the task
+(criterion 6 breaks); the rows are in
+[`bench/s38-opencode-rows.jsonl`](../bench/s38-opencode-rows.jsonl). The free-model attempts
+mix `exit == 0` and `exit != 0`, so neither can supply an arm. The paid model quota is also
+exhausted on this machine. A machine/config where `--auto` approves the task's shell
+commands and the model has quota is required before this arm can be measured.
+
+## What this means
+
+S38 stays open: the packaged hooks need one clean paired pass per harness before the 30/30
+claim of rounds 3 and 4 can be considered re-verified. The `--model` flag added to
+`bench/ab_write.py` exists so both harnesses can be pinned to one model per run; the OpenCode
+arm must be re-run where `--auto` still approves the task commands.
