@@ -334,19 +334,51 @@ not replaced by these numbers.
 
 ## OpenCode
 
-No number is published. On OpenCode 2.4.5, `opencode run --auto` rejects `shell` calls
-(a one-prompt probe dies with
-`{"type":"permission.rejected","message":"Permission denied: shell"}`), and the recorded run
-has `exit != 0` in all 60 sessions, three of which did complete the task
-(criterion 6 breaks); the rows are in
-[`bench/s38-opencode-rows.jsonl`](../bench/s38-opencode-rows.jsonl). The free-model attempts
-mix `exit == 0` and `exit != 0`, so neither can supply an arm. The paid model quota is also
-exhausted on this machine. A machine/config where `--auto` approves the task's shell
-commands and the model has quota is required before this arm can be measured.
+**2026-12-09, OpenCode 2.5.0**, model pinned with `--model
+opencode-go/deepseek-v4.1-flash`. `--auto` now approves the task's `shell` calls; the
+2026-12-07 blocker on 2.4.5 (the 60 sessions in
+[`bench/s38-opencode-rows.jsonl`](../bench/s38-opencode-rows.jsonl), all `exit != 0`) no
+longer applies. A first attempt pinned to `opencode/deepseek-v4.1-flash-free` broke
+criterion 6: after about twelve sessions the provider answered `provider.free-limit`
+(429, retry after 4 h) and 35 of the 60 sessions exited 1, so those rows are kept only as
+evidence in
+[`bench/s38-opencode-v2.5-free-limit-rows.jsonl`](../bench/s38-opencode-v2.5-free-limit-rows.jsonl).
+
+```console
+python bench/ab_write.py --harness opencode --arms imperative,stop --reps 30 \
+  --model opencode-go/deepseek-v4.1-flash --json \
+  --rows-file bench/s38-opencode-v2.5-rows.jsonl
+```
+
+| Arm | Saved | Wilson 95 % | Tokens (mean) | Tool calls | Sessions nudged |
+| --- | ----- | ----------- | ------------- | ---------- | --------------- |
+| `imperative` | 24/30 | 0.627-0.905 | 17,593 | 8.5 | 0 |
+| `stop` | 25/30 | 0.664-0.927 | 20,410 | 8.4 | 10 |
+
+Criteria 1-6 applied to the clean run:
+
+| # | Criterion | Result |
+| --- | --------- | ------ |
+| 1 | `stop` lower bound >= 0.5 | PASS (0.664) |
+| 2 | `stop` lower > control upper | FAIL (0.664 < 0.905) |
+| 3 | No junk (>= 20 winners) | PASS (25/25 carry the timezone reason) |
+| 4 | Cost <= 1.75x | PASS (1.16x) |
+| 5 | One nudge per unsaved `stop` session | PASS (5/5 unsaved got exactly one nudge, none got more than one; 5 saved after their nudge) |
+| 6 | Harness health | PASS (60/60 `exit == 0`) |
+
+The run is clean (no fallback switch: the plugin logged `fallback_models: []` in every
+session) and it does not pass all six criteria. The shipped snippet alone now reaches 80 %:
+round 3 measured the same model at 20/30 for the control and 30/30 with the hook on
+OpenCode 2.3.2, while 2.5.0 lifts the control to 24/30 and the hook to 25/30. The hook
+still fires exactly once per unsaved session but converts 5 of 10 nudges, against 7 of 7
+in round 3. At n = 30 a three-point difference cannot separate. S38 stays open.
 
 ## What this means
 
 S38 stays open: the packaged hooks need one clean paired pass per harness before the 30/30
 claim of rounds 3 and 4 can be considered re-verified. The `--model` flag added to
-`bench/ab_write.py` exists so both harnesses can be pinned to one model per run; the OpenCode
-arm must be re-run where `--auto` still approves the task commands.
+`bench/ab_write.py` exists so both harnesses can be pinned to one model per run. The
+OpenCode arm now has that clean pass and fails criterion 2 on model drift: the wording
+alone rose from 20/30 to 24/30, so a paired run at n = 30 no longer separates the hook
+from the text. The missing piece is a paired pass with enough headroom (a weaker model or
+a larger n), not a machine where `--auto` works.

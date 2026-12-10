@@ -731,10 +731,18 @@ said nothing about the fix.
   2026-12-06/07 are recorded in [`docs/AB_RESULTS.md`](docs/AB_RESULTS.md); no run passes
   criteria 1-6 (A 19/30 fails criteria 1 and 3, with its control contaminated by
   permission-denied sessions; B 26/30 fails criterion 2), so they do not replace round 4's
-  30/30. OpenCode is blocked: v2.4.5 rejects the task's `shell` calls with
-  `--auto` (`permission.rejected`), the recorded run exited non-zero in 60/60 sessions, and
-  the paid model quota is exhausted on this machine. Finish it on a machine/config where
-  `--auto` approves those commands and the model has quota, then tick this box.
+  30/30. **OpenCode was measured on 2026-12-09** (2.5.0, `--auto` now approves the task's
+  `shell` calls, model pinned with `--model opencode-go/deepseek-v4.1-flash`): a clean run
+  (60/60 `exit == 0`, no fallback switch) at `imperative` 24/30 (Wilson 0.627-0.905)
+  against `stop` 25/30 (0.664-0.927), 1.16x tokens. Criteria 1, 3, 4, 5 and 6 pass;
+  criterion 2 fails (0.664 < 0.905) because the shipped text alone rose from 20/30 in
+  round 3 to 24/30 here. The hook fires exactly once per unsaved session but converts 5 of
+  10 nudges against 7 of 7 in round 3. Rows in
+  [`bench/s38-opencode-v2.5-rows.jsonl`](bench/s38-opencode-v2.5-rows.jsonl); the
+  free-model attempt that broke criterion 6 stays in
+  [`bench/s38-opencode-v2.5-free-limit-rows.jsonl`](bench/s38-opencode-v2.5-free-limit-rows.jsonl).
+  The arm is no longer blocked; what is missing is a paired pass with enough headroom (a
+  weaker model or a larger n), so the box stays open.
 
 **0.19.1 release:** 2026-12-06 on PyPI and tag `v0.19.1`, published from GitHub Actions
 with Trusted Publishing (run [47685353637](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/47685353637),
