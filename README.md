@@ -24,7 +24,7 @@ a short decision, convention, gotcha or fact, with the reason behind it. A new s
 loads a compact summary and searches the rest when it needs it.
 
 <div align="center">
-  <img src="docs/assets/cairn-quickstart.gif" alt="cairn init, save, search and render in a terminal" width="820">
+  <img src="docs/assets/cairn-quickstart.gif" alt="cairn init, save, search and render in a terminal" width="880">
 </div>
 
 ```console
