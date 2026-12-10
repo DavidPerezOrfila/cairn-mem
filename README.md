@@ -23,6 +23,10 @@ Cairn keeps that context in `.cairn/events.jsonl`, inside the repository. Each e
 a short decision, convention, gotcha or fact, with the reason behind it. A new session
 loads a compact summary and searches the rest when it needs it.
 
+<div align="center">
+  <img src="docs/assets/cairn-quickstart.gif" alt="cairn init, save, search and render in a terminal" width="820">
+</div>
+
 ```console
 $ cairn save --kind decision --topic storage/fts5 \
     --title "Use FTS5, not embeddings" \
