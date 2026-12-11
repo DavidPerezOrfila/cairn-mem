@@ -213,6 +213,11 @@ STOPWORDS = frozenset(
 )
 
 
+# Solo una versión suelta ("0.2.1"): pegada a letras o puntos ("s6.1", "v0.2.1")
+# el índice no guarda esos dígitos aislados y la frase no alcanzaría nada.
+_VERSION_RUN = re.compile(r"(?<![\w.])\d+(?:\.\d+)+")
+
+
 def _singular(term: str) -> str:
     """Recorta el plural solo si la raíz conserva 5 caracteres. Con 4, `redis`
     pasaba a `redi` y encontraba `redirect_uri`: un falso positivo peor que el
@@ -1096,15 +1101,23 @@ class Store:
 
     @staticmethod
     def _match(terms, op):
-        return f" {op} ".join(f'"{t}"*' for t in terms)
+        # Solo un término suelto lleva prefijo; una frase (con espacio) no.
+        return f" {op} ".join(f'"{t}"' + ("" if " " in t else "*") for t in terms)
 
     @staticmethod
     def _stems(query: str) -> list[str]:
         """Stopwords fuera y plural recortado: el prefijo FTS5 solo crece, así
-        que "tokens"* no alcanza "token" y "enlaces"* no alcanza "enlace"."""
+        que "tokens"* no alcanza "token" y "enlaces"* no alcanza "enlace".
+        Una versión (0.2.1) se indexa como tokens adyacentes; como prefijos
+        sueltos "0"* "2"* "1"* alcanzan cualquier versión, va como frase."""
         stems = []
         seen = set()
-        for term in re.findall(r"\w+", query, re.UNICODE):
+        for run in _VERSION_RUN.findall(query):
+            phrase = " ".join(run.split("."))
+            if phrase not in seen:
+                seen.add(phrase)
+                stems.append(phrase)
+        for term in re.findall(r"\w+", _VERSION_RUN.sub(" ", query), re.UNICODE):
             if term.lower() in STOPWORDS:
                 continue
             stem = _singular(term)

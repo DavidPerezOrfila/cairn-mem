@@ -753,6 +753,32 @@ sha256 `baffe03e69b020b3f249dc5eac774b0637c3b7fa402a63b6dceeb93fd23e284a`, sdist
 `cairn 0.19.1`, and `init` + `save` + `search` + `doctor` (exit 0) round-trip in an empty
 directory.
 
+## 4.5 S39: version numbers in search (2026-12-11)
+
+The §5 `hits` reopen condition was measured on the real corpora (the dogfooded
+project `.cairn` and the personal scope) with `bench/bench_hits.py`: every query
+is built from the target memory's own title, so the terms match the target by
+construction. Before the fix: project store, 101 active memories, 3 of 303
+queries put the right memory outside the top 3; personal scope, 22 memories,
+0/66. All three were version queries ("0.2.1 publicada"): `0.2.1` tokenized as
+`"0"* AND "2"* AND "1"*`, three one-character prefixes that match every
+release, and the generic word decided the order. A usage boost would only help
+after the user had found those memories once, so the measured fix is the
+tokenizer; `hits` stays closed (its §5 row carries the newer condition).
+
+- [x] `_stems` turns a free-standing dotted version run into an FTS5 phrase
+  (`"0 2 1"`): adjacent digits in the existing index, no `*` prefix, no schema
+  change and no rebuild. A version glued to letters or dots (`s6.1`, `v0.2.1`)
+  keeps the old tokenization, because the index stores `s6`/`v0`, not `6`.
+- [x] `tests/test_store.py` pins both sides: near-duplicate releases resolved
+  by the version, and the glued variant still found.
+- [x] `bench/bench_hits.py` (read-only, exit 1 on a miss, `--json`): 0 fail /
+  369 queries after the fix, 3 / 369 before (all version queries).
+- [x] Non-regression: `bench/paraphrase.jsonl` Hit@3 1.00, R@5 1.00, MRR 0.98
+  and `bench/retrieval.jsonl` 0.97 / 1.00 / 0.96, both equal to their S22
+  baselines. Gate: 1043 passed, 11 skipped, 4 xfailed; `ruff` and `mypy`
+  clean.
+
 ## 5. Backlog (closed with evidence, 2026-11-16)
 
 Every item was measured on 2026-11-10 and 2026-11-16 (numbers in
@@ -763,7 +789,11 @@ reopens it.
 
 - `hits` in a local, non-versioned table plus a ranking boost. **Closed:** golden
   Precision@3 30/30, honest retrieval Hit@3 0.97, A/B 16/16. Reopen if a real corpus puts
-  the right memory outside the top 3 while the query terms match it.
+  the right memory outside the top 3 while the query terms match it. **Evaluated
+  2026-12-11:** the condition fired (3 of 303 queries on the dogfooded project store,
+  all version queries) and the measurement rendered it as the tokenizer fix S39 (§4.5);
+  `hits` stays closed. Reopen if a miss appears that a usage boost would fix: the target
+  is stable across runs and no better tokenization explains it.
 - `compact`/decay. **Closed:** 52 → 10,052 memories without relation keeps Hit@3 0.97 and
   Recall@5 1.00 (MRR 0.96 → 0.94), and the L0 already truncates at 3000 characters.
   Reopen only with real near-duplicate memories that drop Precision@3 below 0.8; synthetic

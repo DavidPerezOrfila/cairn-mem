@@ -8,15 +8,19 @@
   steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
-  (2.1.345, `--model claude-sonnet-5-5`), all six criteria in each run (see `PLAN.md` §4.4). The
+  (2.1.345, `--model claude-sonnet-5-5`), all six criteria in each run (see `PLAN.md` §4.4).
+  S39 (2026-12-11, §4.5) fixed version-number queries: a free-standing `0.2.1` is an FTS5
+  phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the §5
+  `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
+  `hits` itself stays closed. The
   changelog, the
   open follow-up work and the conditions that reopen it live in
-  `PLAN.md` §4, §4.1, §4.3, §4.4 and §5; this file carries the current contract only, never a
+  `PLAN.md` §4, §4.1, §4.3, §4.4, §4.5 and §5; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1053 cases: 1038 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1058 cases: 1043 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -58,6 +62,7 @@ python bench/bench_mcp.py --reps 20                 # MCP tool-call latency (10k
 python bench/bench_sync.py --reps 40                # 2 writers incremental sync (10k)
 python bench/bench_retrieval.py --distractors 10000 # ranking al crecer el índice
 python bench/bench_retrieval.py --file bench/paraphrase.jsonl  # P@3 de léxico/flexión/paráfrasis
+python bench/bench_hits.py                          # condición §5 `hits` sobre los stores reales
 python bench/bench_anchors.py --reps 30             # coste de los anclas en save
 python bench/ab_write.py --reps 30                  # A/B de escritura (requiere opencode)
 python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/cc-round4-rows.jsonl
@@ -162,7 +167,9 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   `core.autocrlf`.
 - **FTS5:** never pass raw text to `MATCH`. Sanitize it (`\w+` → `"t"*`, stopwords
   out, plural trimmed to 5+ characters, prefix), use AND and fall back to OR when there
-  are no results. Raw queries fail with `-`, `:` and `"`.
+  are no results. Raw queries fail with `-`, `:` and `"`. A free-standing dotted version
+  (`0.2.1`, not `s6.1`/`v0.2.1`) becomes a phrase without prefix (`"0 2 1"`): as three
+  one-character prefixes it matched every release and the ranking became a lottery (S39).
   Ranking: `bm25(mem_fts, 5.0, 1.0, 0.5, 3.0, 3.0, 2.0)` over
   `title, body, why, topic_key, keywords, anchor_path`.
 - `search` filters (`--kind`, `--topic` exact `topic_key`, `--stale`) go into the
