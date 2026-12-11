@@ -143,7 +143,8 @@ otherwise favour one arm.
 ### Decision rule
 
 - 1 and 2 pass: ship the hook with the snippet, record the numbers in
-  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md), tick the §4.1 bullet and close the risk row.
+  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md), tick the S27 bullet in
+  [`CHANGELOG.md`](../CHANGELOG.md) §4.1 and close the risk row.
 - 1 passes, 2 fails: the hook helps but not measurably over the text; shipping it needs a
   row in [`docs/DECISIONS.md`](../docs/DECISIONS.md) saying so, and the risk row stays open.
 - 1 fails: the hook lever is closed with its numbers, no install path is written, and the
@@ -378,7 +379,8 @@ per arm, Wilson 95 %, `exit != 0` excluded and reported):
 ### Decision rule
 
 - Both harnesses pass 1-6: the numbers go to
-  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md) and the S38 bullet in `PLAN.md` is ticked.
+  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md) and the S38 bullet in `CHANGELOG.md` is
+  ticked.
 - Any criterion fails: the packaged hook regressed; fix it and re-run before publishing.
   A lower rate is never recorded as a pass.
 - A harness that cannot run (quota, login) leaves the round open: no partial number is

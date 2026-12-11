@@ -2,20 +2,20 @@
 
 ## State and scope
 
-- **State:** `0.19.1` is published (2026-12-06, tag `v0.19.1`, Trusted Publishing); a patch
-  carrying S35 (unresolved Git conflict markers in `events.jsonl`) and its docs (§4.4).
-  Every round through S36 is implemented, the Pi harness is merged, Bash save-attribution
-  steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. S38 (re-measurement
+- **State:** `0.19.2` is published (2026-12-11, tag `v0.19.2`, Trusted Publishing); a patch
+  carrying S39 (a dotted version is an FTS5 phrase) and the `PLAN.md` §5 `hits` note.
+  Every round through S39 is implemented, the Pi harness is merged, Bash save-attribution
+  steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
-  (2.1.345, `--model claude-sonnet-5-5`), all six criteria in each run (see `PLAN.md` §4.4).
-  S39 (2026-12-11, §4.5) fixed version-number queries: a free-standing `0.2.1` is an FTS5
-  phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the §5
-  `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
-  `hits` itself stays closed. The
-  changelog, the
-  open follow-up work and the conditions that reopen it live in
-  `PLAN.md` §4, §4.1, §4.3, §4.4, §4.5 and §5; this file carries the current contract only, never a
+  (2.1.345, `--model claude-sonnet-5-5`), all six criteria in each run
+  (`CHANGELOG.md` §4.4). S39 (2026-12-11, `CHANGELOG.md` §4.5) fixed version-number queries:
+  a free-standing `0.2.1` is an FTS5
+  phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the
+  `PLAN.md` §5 `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
+  `hits` itself stays closed. The release history lives in `CHANGELOG.md`; the
+  open follow-up work, the risks and the conditions that reopen an item live in
+  `PLAN.md` §5 and §6; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
@@ -36,7 +36,7 @@
   control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
   `errexit` state, subshell/brace groups, repeated negation, `lastpipe`, conditional
   saves, and saves after `cd`, plus the README command table pinned to the CLI parser.
-- **The 2026-11-21 audit is closed (2026-11-22):** every finding in `PLAN.md` §4.2 has a fix
+- **The 2026-11-21 audit is closed (2026-11-22):** every finding in `CHANGELOG.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has
   the condition that reopens it; do not implement one without that condition.
@@ -296,7 +296,7 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   shell control flow, conditional saves, and project saves after a prior `cd` remain
   ambiguous. The project-event delta is the fallback; a recognized definite
   personal or unreachable save still nudges. Known attribution gaps are tracked in
-  `PLAN.md`. The installed asset stays one standalone file so
+  `docs/features/bash-save-attribution.md`. The installed asset stays one standalone file so
   `setup` and the package copy identical bytes; its size is a deliberate exception to
   the 800-line soft ceiling.
 - **Export:** `cairn export` is a snapshot of active memories grouped by kind, plus the

@@ -326,8 +326,9 @@ ruff check src tests bench
 python bench/bench_mcp.py --reps 20
 ```
 
-See [`PLAN.md`](PLAN.md) for milestones, [`docs/DESIGN.md`](docs/DESIGN.md) for the design
-and [`docs/DECISIONS.md`](docs/DECISIONS.md) for the reasoning behind each trade-off.
+See [`PLAN.md`](PLAN.md) for milestones, [`CHANGELOG.md`](CHANGELOG.md) for the released
+rounds, [`docs/DESIGN.md`](docs/DESIGN.md) for the design and
+[`docs/DECISIONS.md`](docs/DECISIONS.md) for the reasoning behind each trade-off.
 
 ## Contributing
 
