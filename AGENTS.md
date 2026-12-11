@@ -20,7 +20,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1058 cases: 1043 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1059 cases: 1044 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -35,7 +35,7 @@
   redirections, line continuations, expansions, command substitution, arithmetic,
   control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
   `errexit` state, subshell/brace groups, repeated negation, `lastpipe`, conditional
-  saves, and saves after `cd`.
+  saves, and saves after `cd`, plus the README command table pinned to the CLI parser.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `PLAN.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has

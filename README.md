@@ -155,12 +155,14 @@ installs the measured `Stop` hook as `.claude/hooks/cairn_stop.py`, registering 
 Use `--dir <path>` to configure another root. If `CLAUDE.md` already imports `@AGENTS.md`,
 `setup claude-code` skips the snippet (and removes a block an older setup left there), so
 Claude does not read the rules twice. The Claude Code hook pairs `SessionStart` with `Stop`,
-and its setup adds `.cairn-nudge/` to the root `.gitignore`.
+and its setup adds `.cairn-nudge/` to the root `.gitignore`. `cairn setup pi` writes
+`.pi/mcp.json`, appends the same snippet to `AGENTS.md` and installs the measured hook as
+`.pi/extensions/cairn-stop.ts`.
 
 For anything else, copy the snippet from
 [`docs/AGENT_SNIPPET.md`](docs/AGENT_SNIPPET.md) into your `AGENTS.md` or `CLAUDE.md`. The
 agent reads `MEMORY.md` at the start of a task, searches before writing, and saves only
-what is worth keeping. If the harness cannot run `cairn`, `cairn export --out MEMORIA.md`
+what is worth keeping. If the harness cannot run `cairn`, `cairn export --out MEMORY.md`
 writes the same knowledge as plain Markdown.
 
 ## How it works
@@ -230,9 +232,12 @@ why the agent believes something.
 |---|---|
 | `cairn init [--share]` | Create `.cairn/`; `--share` versions `events.jsonl` |
 | `cairn save` | Store a decision, convention, gotcha or fact (`--keywords` adds synonyms for search) |
-| `cairn search "terms"` | Ranked active memories from project and personal scope (`--project`/`--personal`) |
+| `cairn search "terms"` | Ranked active memories from project and personal scope (`--project`/`--personal`, `--kind`, `--topic`, `--stale`) |
 | `cairn get <id>` | Full memory |
 | `cairn archive <id>` | Stop returning a memory (either scope) |
+| `cairn pin <id>` | Render a human-chosen memory first in `MEMORY.md` (max 5, CLI only) |
+| `cairn unpin <id>` | Remove a pin |
+| `cairn purge <id>` | Delete every event of a memory and leave `events.jsonl.bak` |
 | `cairn topics` | List active `topic_key`s with their count |
 | `cairn history <topic>` | Every version of a `topic_key`, with its status |
 | `cairn check [--personal]` | List memories whose anchor changed |
@@ -241,15 +246,15 @@ why the agent believes something.
 | `cairn session save\|list\|get [--personal]` | Session recaps, separate from curated memory |
 | `cairn import legacy --db <path> [--dry-run]` | Migrate observations from another SQLite store |
 | `cairn doctor [--personal]` | Check SQLite/FTS5, JSONL lines, DB sync, L0 budget, stale anchors, `.gitignore` and duplicate installs |
-| `cairn setup claude-code\|opencode [--dir <path>]` | Write the MCP config, the rules snippet and the measured `Stop` hook (Claude Code settings + hook file; OpenCode plugin) |
+| `cairn setup claude-code\|opencode\|pi [--dir <path>]` | Write the MCP config, the rules snippet and the measured `Stop` hook (Claude Code settings + hook file; OpenCode plugin; pi extension) |
 | `cairn export [--personal] [--sessions N] [--out <path>]` | Dump active memory (and recaps) as Markdown for a harness without cairn |
-| `cairn mcp` | Serve MCP over stdio |
+| `cairn mcp [--read-only]` | Serve MCP over stdio; `--read-only` serves only the read tools |
 
 `--json` is available on `save`, `search`, `get`, `check`, `topics`, `history`,
 `session`, `doctor` and `import` for agent consumption. `--personal` selects the personal scope on `save`,
-`search`, `rebuild`, `render`, `check`, `session` and `doctor`; `search` also takes
-`--project`. `search` spans both scopes by default, and `get` and `archive` check both
-stores.
+`search`, `rebuild`, `render`, `check`, `session`, `doctor` and `export`; `search` also
+takes `--project`. `search` spans both scopes by default, and `get` and `archive` check
+both stores. `cairn --version` prints the installed version.
 
 The CLI, `doctor` and `setup` speak English. Set `CAIRN_LANG=es` for Spanish. The
 agent-facing surface (L0 and MCP) is English only, so a tool error does not change

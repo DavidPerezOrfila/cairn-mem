@@ -711,8 +711,8 @@ def _parser() -> argparse.ArgumentParser:
     setup_cmd = sub.add_parser(
         "setup",
         help=t(
-            "configures MCP and rules for a harness (claude-code, opencode)",
-            "configura MCP y reglas para un harness (claude-code, opencode)",
+            "configures MCP and rules for a harness (claude-code, opencode, pi)",
+            "configura MCP y reglas para un harness (claude-code, opencode, pi)",
         ),
     )
     setup_cmd.add_argument("harness", choices=sorted(HARNESSES))
