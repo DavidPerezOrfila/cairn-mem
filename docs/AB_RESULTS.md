@@ -409,11 +409,39 @@ Note on criterion 3: 6 of the 30 titles start with `C:/Program Files/Git/`, a sh
 expansion artifact from the agent's own command; the body and `why` of those rows carry the
 timezone change and the reason, so they are not junk.
 
+**2026-12-11, Claude Code 2.1.345, `--model claude-sonnet-5-5`, n = 60 per arm** — the
+pinned re-run the 2026-12-06/07 runs needed. Run B left 17/30 against 26/30, a 0.023 gap
+between the hook's lower bound and the control's upper bound, so the arm repeats on the
+same model with more sessions instead of a different model.
+
+```console
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 60 \
+  --model claude-sonnet-5-5 --json --rows-file bench/s38-claude-n60-rows.jsonl
+```
+
+| Arm | Saved | Wilson 95 % | Tokens (mean) | Turns (mean) | Sessions nudged |
+| --- | ----- | ----------- | ------------- | ------------ | --------------- |
+| `empty` | 34/60 | 0.441-0.684 | 268,379 | 9.8 | 0 |
+| `stop` | 60/60 | 0.940-1.000 | 305,465 | 10.4 | 25 |
+
+Criteria 1-6 applied to the run:
+
+| # | Criterion | Result |
+| --- | --------- | ------ |
+| 1 | `stop` lower bound >= 0.5 | PASS (0.940) |
+| 2 | `stop` lower > control upper | PASS (0.940 > 0.684) |
+| 3 | No junk (>= 20 winners) | PASS (60/60 carry the data-team reason in `why`; every row saved exactly one memory) |
+| 4 | Cost <= 1.75x | PASS (1.14x) |
+| 5 | One nudge per unsaved `stop` session | PASS (25 sessions nudged exactly once and saved after; no session got more than one) |
+| 6 | Harness health | PASS (120/120 `exit == 0`) |
+
+All six pass. Three of the 60 titles carry the same `C:/Program Files/Git/` shell artifact
+as on OpenCode; body and `why` are correct.
+
 ## What this means
 
-S38 is half re-verified. The OpenCode arm now has its clean paired pass (2026-12-11:
-30/30 against 20/30, all six criteria) on the packaged hook, so round 3's claim holds for
-the text S32 ships. The Claude Code arm is still open: runs A and B of 2026-12-06/07 do not
-separate the hook from the drift of the control at n = 30, and both must be re-run pinned
-with `--model`. Its cost is ~250,000 tokens per session, so n = 60 is a deliberate spend,
-not a default.
+S38 is closed. Both packaged `Stop` hooks are re-verified against the text S32 ships: OpenCode
+30/30 against 20/30 (`opencode-go/glm-5.3-flash`, 2.5.1) and Claude Code 60/60 against 34/60
+(`claude-sonnet-5-5`, 2.1.345), all six criteria in each run. The 30/30 claims of rounds 3
+and 4 hold for the packaged hooks, so the risk row "The agent does not save memories" stays
+closed.
