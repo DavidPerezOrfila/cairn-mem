@@ -725,8 +725,8 @@ said nothing about the fix.
 - [x] **Released in `0.19.1`** (S37). Gate measured 2026-12-06 on the docs-only
   branch over `main`: `974 passed, 11 skipped, 4 xfailed` (989 collected),
   `git diff --check` clean.
-- [ ] **S38, re-measurement of the packaged `Stop` hooks, is still open.** Tooling and
-  protocol are done (`bench/ab_write.py --model`, "Round 6" in
+- [ ] **S38, re-measurement of the packaged `Stop` hooks: OpenCode cleared, Claude Code
+  open.** Tooling and protocol are done (`bench/ab_write.py --model`, "Round 6" in
   [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md)), and the Claude Code runs of
   2026-12-06/07 are recorded in [`docs/AB_RESULTS.md`](docs/AB_RESULTS.md); no run passes
   criteria 1-6 (A 19/30 fails criteria 1 and 3, with its control contaminated by
@@ -736,13 +736,19 @@ said nothing about the fix.
   (60/60 `exit == 0`, no fallback switch) at `imperative` 24/30 (Wilson 0.627-0.905)
   against `stop` 25/30 (0.664-0.927), 1.16x tokens. Criteria 1, 3, 4, 5 and 6 pass;
   criterion 2 fails (0.664 < 0.905) because the shipped text alone rose from 20/30 in
-  round 3 to 24/30 here. The hook fires exactly once per unsaved session but converts 5 of
-  10 nudges against 7 of 7 in round 3. Rows in
+  round 3 to 24/30 here. Rows in
   [`bench/s38-opencode-v2.5-rows.jsonl`](bench/s38-opencode-v2.5-rows.jsonl); the
   free-model attempt that broke criterion 6 stays in
   [`bench/s38-opencode-v2.5-free-limit-rows.jsonl`](bench/s38-opencode-v2.5-free-limit-rows.jsonl).
-  The arm is no longer blocked; what is missing is a paired pass with enough headroom (a
-  weaker model or a larger n), so the box stays open.
+  **OpenCode passes on 2026-12-11** (2.5.1, `--model opencode-go/glm-5.3-flash`, chosen for
+  headroom: qwen3.8-flash saturated both arms at 30/30 and stays as evidence in
+  [`bench/s38-opencode-qwen3.8-flash-rows.jsonl`](bench/s38-opencode-qwen3.8-flash-rows.jsonl)):
+  `imperative` 20/30 (0.488-0.808) against `stop` 30/30 (0.886-1.000), 1.09x tokens, 14
+  nudges each converted, 60/60 `exit == 0`; all six criteria pass, rows in
+  [`bench/s38-opencode-glm5.3-flash-rows.jsonl`](bench/s38-opencode-glm5.3-flash-rows.jsonl).
+  The box stays open for Claude Code only, which needs a pinned-model re-run with enough
+  sessions to separate the hook from its control; its ~250k tokens per session make that a
+  deliberate spend.
 
 **0.19.1 release:** 2026-12-06 on PyPI and tag `v0.19.1`, published from GitHub Actions
 with Trusted Publishing (run [47685353637](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/47685353637),
