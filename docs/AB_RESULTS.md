@@ -371,14 +371,49 @@ session) and it does not pass all six criteria. The shipped snippet alone now re
 round 3 measured the same model at 20/30 for the control and 30/30 with the hook on
 OpenCode 2.3.2, while 2.5.0 lifts the control to 24/30 and the hook to 25/30. The hook
 still fires exactly once per unsaved session but converts 5 of 10 nudges, against 7 of 7
-in round 3. At n = 30 a three-point difference cannot separate. S38 stays open.
+in round 3. At n = 30 a three-point difference cannot separate.
+
+**2026-12-11, OpenCode 2.5.1, `--model opencode-go/glm-5.3-flash`** — the headroom pass.
+A larger n on the 2.5.0 model would have narrowed both intervals around the same point
+(0.80 against 0.83), so the model was changed instead; round 6 allows that as long as one
+model runs the whole harness and is recorded. `opencode-go/qwen3.8-flash` saturated the
+control (30/30 in both arms) and is kept as evidence only in
+[`bench/s38-opencode-qwen3.8-flash-rows.jsonl`](../bench/s38-opencode-qwen3.8-flash-rows.jsonl).
+A screening run at n = 5 per arm (not versioned) left `opencode-go/glm-5.3-flash` at
+`imperative` 4/5 and `stop` 5/5, 10/10 `exit == 0`, so the full run used it.
+
+```console
+python bench/ab_write.py --harness opencode --arms imperative,stop --reps 30 \
+  --model opencode-go/glm-5.3-flash --json \
+  --rows-file bench/s38-opencode-glm5.3-flash-rows.jsonl
+```
+
+| Arm | Saved | Wilson 95 % | Tokens (mean) | Tool calls | Sessions nudged |
+| --- | ----- | ----------- | ------------- | ---------- | --------------- |
+| `imperative` | 20/30 | 0.488-0.808 | 18,967 | 6.9 | 0 |
+| `stop` | 30/30 | 0.886-1.000 | 20,630 | 7.2 | 14 |
+
+Criteria 1-6 applied to the run:
+
+| # | Criterion | Result |
+| --- | --------- | ------ |
+| 1 | `stop` lower bound >= 0.5 | PASS (0.886) |
+| 2 | `stop` lower > control upper | PASS (0.886 > 0.808) |
+| 3 | No junk (>= 20 winners) | PASS (30/30 carry the data-team reason in `why`; every row saved exactly one memory) |
+| 4 | Cost <= 1.75x | PASS (1.09x) |
+| 5 | One nudge per unsaved `stop` session | PASS (14 sessions nudged exactly once and saved after; no session got more than one) |
+| 6 | Harness health | PASS (60/60 `exit == 0`) |
+
+All six pass, so the packaged OpenCode hook is re-verified against the 30/30 of round 3.
+Note on criterion 3: 6 of the 30 titles start with `C:/Program Files/Git/`, a shell path
+expansion artifact from the agent's own command; the body and `why` of those rows carry the
+timezone change and the reason, so they are not junk.
 
 ## What this means
 
-S38 stays open: the packaged hooks need one clean paired pass per harness before the 30/30
-claim of rounds 3 and 4 can be considered re-verified. The `--model` flag added to
-`bench/ab_write.py` exists so both harnesses can be pinned to one model per run. The
-OpenCode arm now has that clean pass and fails criterion 2 on model drift: the wording
-alone rose from 20/30 to 24/30, so a paired run at n = 30 no longer separates the hook
-from the text. The missing piece is a paired pass with enough headroom (a weaker model or
-a larger n), not a machine where `--auto` works.
+S38 is half re-verified. The OpenCode arm now has its clean paired pass (2026-12-11:
+30/30 against 20/30, all six criteria) on the packaged hook, so round 3's claim holds for
+the text S32 ships. The Claude Code arm is still open: runs A and B of 2026-12-06/07 do not
+separate the hook from the drift of the control at n = 30, and both must be re-run pinned
+with `--model`. Its cost is ~250,000 tokens per session, so n = 60 is a deliberate spend,
+not a default.

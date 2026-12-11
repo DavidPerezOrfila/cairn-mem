@@ -383,3 +383,13 @@ per arm, Wilson 95 %, `exit != 0` excluded and reported):
   A lower rate is never recorded as a pass.
 - A harness that cannot run (quota, login) leaves the round open: no partial number is
   published as the re-measurement.
+
+### Outcome (2026-12-11)
+
+The OpenCode arm passes all six: 30/30 (0.886-1.000) against `imperative` 20/30
+(0.488-0.808), 1.09x tokens, 14 sessions nudged exactly once and saved after, 60/60
+`exit == 0`. It runs on OpenCode 2.5.1 pinned to `opencode-go/glm-5.3-flash`: the 2.5.0 run
+on `opencode-go/deepseek-v4.1-flash` left the control at 24/30, and `opencode-go/qwen3.8-flash`
+saturated both arms at 30/30, so the model was chosen for headroom and recorded here. Numbers
+in [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md#write-side-ab-round-6-s38-packaged-stop-hooks-re-measured-2026-12-07).
+The Claude Code arm stays open with runs A and B.

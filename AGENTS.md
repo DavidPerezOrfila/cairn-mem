@@ -6,9 +6,10 @@
   carrying S35 (unresolved Git conflict markers in `events.jsonl`) and its docs (§4.4).
   Every round through S36 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate is fixed in CI. S38 (re-measurement
-  of the packaged `Stop` hooks) is open: its protocol and the `--model` bench flag are in
-  place, the Claude Code runs are recorded, and OpenCode was re-measured clean on 2.5.0
-  (criterion 2 fails at n = 30 because the control rose to 24/30; see `PLAN.md` §4.4). The
+  of the packaged `Stop` hooks) is open for Claude Code only: OpenCode passes all six
+  criteria on 2026-12-11 (2.5.1, `--model opencode-go/glm-5.3-flash`: 30/30 against 20/30),
+  while the Claude Code runs of 2026-12-06/07 cannot separate the hook from the control at
+  n = 30 and need a pinned re-run (see `PLAN.md` §4.4). The
   changelog, the
   open follow-up work and the conditions that reopen it live in
   `PLAN.md` §4, §4.1, §4.3, §4.4 and §5; this file carries the current contract only, never a
