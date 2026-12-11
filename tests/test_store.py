@@ -103,6 +103,32 @@ def test_search_matches_singular_and_plural(store):
     assert [row["title"] for row in store.search("enlaces")] == ["Magic links"]
 
 
+def test_search_matches_dotted_version_as_phrase(store):
+    # Antes: "0.2.1" era "0"* AND "2"* AND "1"* y cualquier release entraba.
+    for version in ("0.2.0", "0.2.1", "0.17.0"):
+        store.save(
+            kind="fact",
+            topic_key=f"release/{version}",
+            title=f"{version} publicada en PyPI",
+            body="publicacion verificada",
+        )
+    assert [row["title"] for row in store.search("0.2.1 publicada")] == [
+        "0.2.1 publicada en PyPI"
+    ]
+    assert [row["title"] for row in store.search("0.2.1")] == [
+        "0.2.1 publicada en PyPI"
+    ]
+    assert len(store.search("publicada")) == 3
+
+
+def test_search_version_glued_to_letters_still_matches(store):
+    # "s6.1" no es una versión suelta: el índice guarda "s6", no "6".
+    store.save(kind="fact", title="[audit/s6.1] Busqueda plural", body="x")
+    assert [row["title"] for row in store.search("audit s6.1")] == [
+        "[audit/s6.1] Busqueda plural"
+    ]
+
+
 def test_search_ignores_stopwords(store):
     store.save(
         kind="fact", title="Puerto de Vite", body="5173 para el servidor de desarrollo"

@@ -448,6 +448,28 @@ la única paráfrasis que fallaba) y `m09` ("Vistas Oracle en mayusculas") →
 R@5 1.00, MRR 0.96, igual que el baseline. `tests/test_s22.py` fija el gate de
 paráfrasis en CI y `tests/test_golden.py` sigue midiendo el golden set.
 
+## S39: versiones en la query (2026-12-11)
+
+Condición de reapertura de `hits` (§5 de PLAN.md) medida sobre los stores reales
+con `python bench/bench_hits.py`: cada consulta se construye con las palabras del
+título de su propia memoria (título completo, 2 primeras palabras, 2 más raras),
+así que los términos matchean el objetivo por construcción.
+
+| Store    | Memorias activas | Consultas | Fallos top-3 antes | después |
+|----------|------------------|-----------|--------------------|---------|
+| proyecto | 101              | 303       | 3                  | **0**   |
+| personal | 22               | 66        | 0                  | 0       |
+
+Los 3 fallos eran de versión (`"0.2.1 publicada"` → rank 8): `0.2.1` se
+tokenizaba como `"0"* AND "2"* AND "1"*`, tres prefijos de un carácter que
+alcanzan cualquier release, y ordenaba la palabra genérica. El índice FTS5 ya
+guarda `0.2.1` como tokens adyacentes, así que la frase `"0 2 1"` (sin prefijo)
+lo resuelve sin cambio de esquema ni rebuild; las formas pegadas (`s6.1`,
+`v0.2.1`) conservan la tokenización anterior porque el índice guarda `s6`/`v0`.
+
+Sin regresión: `bench/paraphrase.jsonl` overall Hit@3 1.00, R@5 1.00, MRR 0.98 y
+`bench/retrieval.jsonl` 0.97 / 1.00 / 0.96, iguales a sus baselines de S22.
+
 ## Cobertura del test suite (2026-11-28)
 
 Medición con `python -m pytest --cov=src --cov-report=term-missing -q` y
