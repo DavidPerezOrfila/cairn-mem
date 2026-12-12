@@ -48,10 +48,11 @@ jobs:
           .venv-smoke/bin/cairn --version
       - name: Smoke del wheel
         run: |
-          mkdir smoke
-          cd smoke
-          ../.venv-smoke/bin/cairn init
-          ../.venv-smoke/bin/cairn save --kind fact --title "packaging smoke" --body "the wheel installs and works"
-          ../.venv-smoke/bin/cairn search "packaging smoke" | grep -q "packaging smoke"
-          ../.venv-smoke/bin/cairn setup opencode
+          smoke="$RUNNER_TEMP/cairn-smoke"
+          mkdir -p "$smoke"
+          cd "$smoke"
+          "$GITHUB_WORKSPACE/.venv-smoke/bin/cairn" init
+          "$GITHUB_WORKSPACE/.venv-smoke/bin/cairn" save --kind fact --title "packaging smoke" --body "the wheel installs and works"
+          "$GITHUB_WORKSPACE/.venv-smoke/bin/cairn" search "packaging smoke" | grep -q "packaging smoke"
+          "$GITHUB_WORKSPACE/.venv-smoke/bin/cairn" setup opencode
           test -f .opencode/plugins/cairn-stop/index.ts
