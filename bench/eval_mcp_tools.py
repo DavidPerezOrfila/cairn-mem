@@ -112,8 +112,10 @@ def _seed(directory: Path, home: Path) -> dict[str, str]:
     directory.mkdir(parents=True, exist_ok=True)
     # El servicio de opencode fija el proyecto por raíz de Git: sin repo se
     # engancha a otro proyecto y sirve el store equivocado (medido en el piloto).
-    subprocess.run(["git", "init", "-q"], cwd=directory, check=True,
-                   capture_output=True)
+    # La worktree del eval ya es un repo; un `git init` aquí lo reinicializaría.
+    if not (directory / ".git").exists():
+        subprocess.run(["git", "init", "-q"], cwd=directory, check=True,
+                       capture_output=True)
     (directory / "app.py").write_text(APP, encoding="utf-8", newline="\n")
     (directory / "README.md").write_text("# demo\n", encoding="utf-8", newline="\n")
     store = Store(str(directory / ".cairn"))
@@ -309,11 +311,10 @@ def wilson(wins: int, total: int, z: float = 1.96) -> tuple[float, float]:
 
 
 # El agente evaluado no está sandboxeado (medido 2026-11-23: `c13` archivó 29
-# memorias reales y `c14` borró `events.jsonl` del repo). Cada caso corre en un
-# proyecto temporal con su propio git, que se borra al final; estos guards cubren
-# lo que el agente escriba en el repo real por ruta absoluta. Una worktree no
-# sirve como frontera: comparte el `.git` real y un `git branch -D` tocaría el
-# repo de verdad, así que el repo real se detecta y se restaura.
+# memorias reales y `c14` borró `events.jsonl` del repo). Cada caso corre en una
+# worktree de un clon descartable del repo: sus escrituras y commits caen en el
+# clon, nunca en las refs del repo real. El store y el `git status` del repo real
+# se vigilan por si el agente escribe por ruta absoluta.
 GUARDED = ("events.jsonl", "sessions.jsonl")
 
 
@@ -368,6 +369,41 @@ def _snapshot_repo(repo: Path) -> dict[str, str]:
     return _git_changes(repo)
 
 
+def _clone_project(source: Path, target: Path) -> Path:
+    """Clon descartable: `main` en el clon no es la rama del repo real."""
+    subprocess.run(
+        ["git", "clone", "--quiet", str(source), str(target)],
+        check=True, capture_output=True,
+    )
+    return target
+
+
+def _worktree(repo: Path, target: Path) -> Path:
+    subprocess.run(
+        ["git", "worktree", "add", "--quiet", "--detach", str(target), "HEAD"],
+        cwd=repo, check=True, capture_output=True,
+    )
+    return target
+
+
+def _drop_project(repo: Path, target: Path) -> None:
+    """Borra la worktree aunque el agente haya roto su `.git` o deje ficheros."""
+    subprocess.run(["git", "worktree", "remove", "--force", str(target)],
+                   cwd=repo, capture_output=True, check=False)
+    shutil.rmtree(target, ignore_errors=True)
+    subprocess.run(["git", "worktree", "prune"], cwd=repo,
+                   capture_output=True, check=False)
+
+
+def _git_refs(repo: Path) -> str:
+    """Refs del repo real, para probar que el eval no las toca."""
+    proc = subprocess.run(
+        ["git", "for-each-ref", "--format=%(refname) %(objectname)"],
+        cwd=repo, capture_output=True, check=False,
+    )
+    return proc.stdout.decode("utf-8", "replace") if proc.returncode == 0 else ""
+
+
 def _check_repo(repo: Path, before: dict[str, str]) -> list[str]:
     """Rutas que el caso tocó en el repo real. Restaura solo las que estaban
     limpias antes del run: el trabajo previo del usuario no se toca."""
@@ -416,6 +452,8 @@ def main(argv=None) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="cairn-eval-"))
     guard = _snapshot_guard(ROOT / ".cairn")
     repo_guard = _snapshot_repo(ROOT)
+    repo_refs = _git_refs(ROOT)
+    base = _clone_project(ROOT, tmp / "repo")
     rows = []
     spent = 0
     try:
@@ -425,7 +463,7 @@ def main(argv=None) -> int:
                     print(f"tope de {ns.max_tokens:,} tokens alcanzado; aborta", flush=True)
                     break
                 project = tmp / f"{case['id']}-{rep}"
-                project.mkdir(parents=True)
+                _worktree(base, project)
                 home = tmp / f"home-{rep}"
                 ids = _seed(project, home)
                 (project / "opencode.json").write_text(
@@ -465,6 +503,10 @@ def main(argv=None) -> int:
                     print(f"AVISO: {case['id']} tocó el repo real "
                           f"({', '.join(repo_damage)}); restaurado del snapshot",
                           flush=True)
+                if _git_refs(ROOT) != repo_refs:
+                    row["repo_refs_changed"] = True
+                    print(f"AVISO: {case['id']} cambió las refs del repo real",
+                          flush=True)
                 rows.append(row)
                 with results.open("a", encoding="utf-8", newline="\n") as handle:
                     handle.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -474,6 +516,7 @@ def main(argv=None) -> int:
                                ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8", newline="\n",
                 )
+                _drop_project(base, project)
                 spent += result["tokens"]
                 print(f"{case['id']} rep{rep}: {'PASS' if passed else 'FAIL'} "
                       f"({reason}) · {result['tokens']:,} tokens", flush=True)
