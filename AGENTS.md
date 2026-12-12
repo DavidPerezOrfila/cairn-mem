@@ -84,7 +84,10 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   modules you already deleted from the tree. One wheel included the old importer
   because of an orphan `build/lib/`.
 - CI lives in `.github/workflows/ci.yml`: ubuntu/macos/windows × Python 3.10 and 3.14
-  (tests with coverage, ruff and mypy). `[tool.coverage.report] fail_under = 80` is the
+  (tests with coverage, ruff and mypy), plus a `packaging` job that builds the wheel and sdist
+  with `uv build`, installs the wheel in a clean venv and runs `init`/`save`/`search`/
+  `setup opencode` from it, so a broken wheel or missing package data fails the PR.
+  `[tool.coverage.report] fail_under = 80` is the
   single threshold; CI runs `pytest -q --cov=src --cov-report=term-missing` without
   omitting shipped assets. There is no ruff config and no pre-commit, so also verify locally
   (pytest, ruff, mypy and the criteria in `PLAN.md`).
