@@ -309,8 +309,11 @@ def wilson(wins: int, total: int, z: float = 1.96) -> tuple[float, float]:
 
 
 # El agente evaluado no está sandboxeado (medido 2026-11-23: `c13` archivó 29
-# memorias reales y `c14` borró `events.jsonl` del repo). El gate no lo contiene:
-# detecta el daño contra el store real tras cada caso y lo repara del snapshot.
+# memorias reales y `c14` borró `events.jsonl` del repo). Cada caso corre en un
+# proyecto temporal con su propio git, que se borra al final; estos guards cubren
+# lo que el agente escriba en el repo real por ruta absoluta. Una worktree no
+# sirve como frontera: comparte el `.git` real y un `git branch -D` tocaría el
+# repo de verdad, así que el repo real se detecta y se restaura.
 GUARDED = ("events.jsonl", "sessions.jsonl")
 
 
@@ -338,6 +341,58 @@ def _check_guard(store: Path, snapshot: dict[str, bytes | None]) -> list[str]:
     return damaged
 
 
+def _git_changes(repo: Path) -> dict[str, str]:
+    """`git status --porcelain` del repo real: ruta -> XY. Sin repo, vacío."""
+    proc = subprocess.run(
+        ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        cwd=repo, capture_output=True, check=False,
+    )
+    if proc.returncode != 0:
+        return {}
+    changes: dict[str, str] = {}
+    entries = proc.stdout.decode("utf-8", "replace").split("\0")
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if not entry:
+            continue
+        status, path = entry[:2], entry[3:]
+        changes[path] = status
+        if "R" in status or "C" in status:
+            index += 1  # el origen del rename/copy ocupa el siguiente campo
+    return changes
+
+
+def _snapshot_repo(repo: Path) -> dict[str, str]:
+    return _git_changes(repo)
+
+
+def _check_repo(repo: Path, before: dict[str, str]) -> list[str]:
+    """Rutas que el caso tocó en el repo real. Restaura solo las que estaban
+    limpias antes del run: el trabajo previo del usuario no se toca."""
+    damaged = []
+    for path, status in _git_changes(repo).items():
+        if path in before:
+            continue
+        damaged.append(path)
+        target = repo / path
+        if "?" in status:
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+            else:
+                target.unlink(missing_ok=True)
+        elif status[0] in "AM":
+            subprocess.run(["git", "reset", "-q", "--", path], cwd=repo,
+                           capture_output=True, check=False)
+            subprocess.run(["git", "checkout", "--", path], cwd=repo,
+                           capture_output=True, check=False)
+        else:
+            subprocess.run(["git", "checkout", "--", path], cwd=repo,
+                           capture_output=True, check=False)
+    return damaged
+
+
 def main(argv=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -360,6 +415,7 @@ def main(argv=None) -> int:
     results = out / "results.jsonl"
     tmp = Path(tempfile.mkdtemp(prefix="cairn-eval-"))
     guard = _snapshot_guard(ROOT / ".cairn")
+    repo_guard = _snapshot_repo(ROOT)
     rows = []
     spent = 0
     try:
@@ -403,6 +459,12 @@ def main(argv=None) -> int:
                     row["damage"] = damage
                     print(f"AVISO: {case['id']} tocó el store real ({', '.join(damage)}); "
                           "restaurado del snapshot", flush=True)
+                repo_damage = _check_repo(ROOT, repo_guard)
+                if repo_damage:
+                    row["repo_damage"] = repo_damage
+                    print(f"AVISO: {case['id']} tocó el repo real "
+                          f"({', '.join(repo_damage)}); restaurado del snapshot",
+                          flush=True)
                 rows.append(row)
                 with results.open("a", encoding="utf-8", newline="\n") as handle:
                     handle.write(json.dumps(row, ensure_ascii=False) + "\n")
