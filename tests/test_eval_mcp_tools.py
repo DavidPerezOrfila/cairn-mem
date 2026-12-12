@@ -1,10 +1,11 @@
-"""El gate del eval MCP: daño al store real detectado y reparado (2026-11-23).
+"""Guards del eval MCP: daño al store real y al repo real, detectado y reparado.
 
 El agente evaluado no está sandboxeado: `c13` archivó 29 memorias reales y
-`c14` borró `events.jsonl`. El gate no lo contiene, pero detecta el daño tras
-cada caso y lo restaura del snapshot."""
+`c14` borró `events.jsonl`. Cada caso corre en un proyecto temporal que se
+borra al final; el guard del store y el de `git status` cubren el repo real."""
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -55,3 +56,48 @@ def test_file_created_by_the_agent_is_removed(tmp_path):
     (tmp_path / "sessions.jsonl").write_bytes(b'{"id":"cc"}\n')
     assert module._check_guard(tmp_path, snapshot) == ["sessions.jsonl"]
     assert not (tmp_path / "sessions.jsonl").exists()
+
+
+def _git_repo(path: Path) -> Path:
+    subprocess.run(["git", "init", "-q"], cwd=path, check=True, capture_output=True)
+    (path / "tracked.txt").write_text("one\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=path, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.name=e", "-c", "user.email=e@example.com",
+         "commit", "-qm", "init"],
+        cwd=path, check=True, capture_output=True,
+    )
+    return path
+
+
+def test_repo_guard_restores_a_clean_tracked_file(tmp_path):
+    module = _module("eval_mcp_tools")
+    repo = _git_repo(tmp_path)
+    before = module._snapshot_repo(repo)
+    (repo / "tracked.txt").write_text("agent\n", encoding="utf-8")
+    assert module._check_repo(repo, before) == ["tracked.txt"]
+    assert (repo / "tracked.txt").read_text(encoding="utf-8") == "one\n"
+
+
+def test_repo_guard_removes_a_new_untracked_file(tmp_path):
+    module = _module("eval_mcp_tools")
+    repo = _git_repo(tmp_path)
+    before = module._snapshot_repo(repo)
+    (repo / "junk.txt").write_text("x", encoding="utf-8")
+    assert module._check_repo(repo, before) == ["junk.txt"]
+    assert not (repo / "junk.txt").exists()
+
+
+def test_repo_guard_leaves_the_users_files_alone(tmp_path):
+    module = _module("eval_mcp_tools")
+    repo = _git_repo(tmp_path)
+    (repo / "mine.txt").write_text("user\n", encoding="utf-8")
+    before = module._snapshot_repo(repo)
+    (repo / "agent.txt").write_text("x", encoding="utf-8")
+    assert module._check_repo(repo, before) == ["agent.txt"]
+    assert (repo / "mine.txt").read_text(encoding="utf-8") == "user\n"
+
+
+def test_repo_guard_is_a_noop_outside_a_repo(tmp_path):
+    module = _module("eval_mcp_tools")
+    assert module._snapshot_repo(tmp_path) == {}
