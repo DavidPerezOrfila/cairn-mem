@@ -36,6 +36,12 @@ Only the latest release on PyPI receives fixes.
 - Git merge conflicts in `events.jsonl` must be resolved manually. Keep one valid JSON
   event per line and remove conflict markers before running cairn. `merge=union` is not a
   safe default because it can preserve duplicates or invalid semantic ordering.
+- `cairn setup` writes an executable hook into the repo when the harness has a measured one
+  (Claude Code's `.claude/hooks/cairn_stop.py` plus its `settings.json` entry, OpenCode's
+  `.opencode/plugins/cairn-stop/index.ts`, pi's `.pi/extensions/cairn-stop.ts`). The hook
+  runs a command on session events and belongs to the repository's trust boundary: review
+  it before committing, and use `cairn setup <harness> --no-hook` to write only the MCP
+  config and the rules snippet.
 
 Out of scope: the contents of memories you chose to commit, and secrets pasted into an
 agent session that never reached `cairn save`.

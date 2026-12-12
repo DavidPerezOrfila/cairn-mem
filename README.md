@@ -159,6 +159,10 @@ and its setup adds `.cairn-nudge/` to the root `.gitignore`. `cairn setup pi` wr
 `.pi/mcp.json`, appends the same snippet to `AGENTS.md` and installs the measured hook as
 `.pi/extensions/cairn-stop.ts`.
 
+The hook is executable code that runs on session events, so it sits inside the repository's
+trust boundary: review the hook file before committing it, and use `--no-hook` to write only
+the MCP config and the rules snippet.
+
 For anything else, copy the snippet from
 [`docs/AGENT_SNIPPET.md`](docs/AGENT_SNIPPET.md) into your `AGENTS.md` or `CLAUDE.md`. The
 agent reads `MEMORY.md` at the start of a task, searches before writing, and saves only
@@ -246,7 +250,7 @@ why the agent believes something.
 | `cairn session save\|list\|get [--personal]` | Session recaps, separate from curated memory |
 | `cairn import legacy --db <path> [--dry-run]` | Migrate observations from another SQLite store |
 | `cairn doctor [--personal]` | Check SQLite/FTS5, JSONL lines, DB sync, L0 budget, stale anchors, `.gitignore` and duplicate installs |
-| `cairn setup claude-code\|opencode\|pi [--dir <path>]` | Write the MCP config, the rules snippet and the measured `Stop` hook (Claude Code settings + hook file; OpenCode plugin; pi extension) |
+| `cairn setup claude-code\|opencode\|pi [--dir <path>] [--no-hook]` | Write the MCP config, the rules snippet and the measured `Stop` hook (Claude Code settings + hook file; OpenCode plugin; pi extension) |
 | `cairn export [--personal] [--sessions N] [--out <path>]` | Dump active memory (and recaps) as Markdown for a harness without cairn |
 | `cairn mcp [--read-only]` | Serve MCP over stdio; `--read-only` serves only the read tools |
 

@@ -420,7 +420,8 @@ def _cmd_mcp(ns) -> int:
 
 
 def _cmd_setup(ns) -> int:
-    for line in setup(ns.harness, Path(ns.dir) if ns.dir else Path.cwd()):
+    directory = Path(ns.dir) if ns.dir else Path.cwd()
+    for line in setup(ns.harness, directory, install_hook=not ns.no_hook):
         print(line)
     return 0
 
@@ -719,6 +720,14 @@ def _parser() -> argparse.ArgumentParser:
     setup_cmd.add_argument(
         "--dir",
         help=t("repo root (the cwd by default)", "raíz del repo (por defecto el cwd)"),
+    )
+    setup_cmd.add_argument(
+        "--no-hook",
+        action="store_true",
+        help=t(
+            "writes no hook (MCP config and rules only)",
+            "no escribe hook (solo config MCP y reglas)",
+        ),
     )
     setup_cmd.set_defaults(handler=_cmd_setup)
 
