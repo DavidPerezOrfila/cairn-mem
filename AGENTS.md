@@ -20,7 +20,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1059 cases: 1044 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1064 cases: 1049 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -270,7 +270,10 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   and removes one that an older setup left. Since S28, `setup` installs the measured
   `Stop` hook per harness from a package asset (package data in wheel and sdist),
   idempotently, and `install_hook` is the same function `bench/ab_write.py` calls, so
-  measured and installed cannot drift; tests pin the installed bytes.
+  measured and installed cannot drift; tests pin the installed bytes. `--no-hook` writes no
+  hook (MCP config and rules only) and does not read the Claude settings; the CLI warns that
+  the hook runs commands on session events and has to be reviewed before committing, because
+  the hook is executable repo content inside the trust boundary (F5).
   `opencode` writes `.opencode/plugins/cairn-stop/index.ts` from `assets/stop/index.ts`.
   `claude-code` writes `.claude/hooks/cairn_stop.py` from `assets/stop/claude_code.py` —
   a `SessionStart` + `Stop` pair with per-session attribution and an install-time save

@@ -327,11 +327,11 @@ def _remove_snippet_update(path: Path) -> bytes | None:
     return updated.encode()
 
 
-def setup(harness: str, directory: Path) -> list[str]:
+def setup(harness: str, directory: Path, install_hook: bool = True) -> list[str]:
     spec = HARNESSES[harness]
     config = safe_path(directory, spec["config"])
     instructions = safe_path(directory, spec["instructions"])
-    hook_updates = _hook_updates(harness, directory)
+    hook_updates = _hook_updates(harness, directory) if install_hook else []
     config_content = _config_update(
         config, spec["config_path"], spec["server"], spec["base"]
     )
@@ -383,7 +383,16 @@ def setup(harness: str, directory: Path) -> list[str]:
         if _apply_updates(hook_updates)
         else t("already there", "ya estaba")
     )
-    lines.append(f"hook: {safe_path(directory, spec['hook'])} ({hook_state})")
+    if install_hook:
+        lines.append(f"hook: {safe_path(directory, spec['hook'])} ({hook_state})")
+        lines.append(
+            t(
+                "warning: the hook runs commands on session events; review it before committing",
+                "aviso: el hook ejecuta comandos en eventos de sesión; revísalo antes de commitear",
+            )
+        )
+    else:
+        lines.append(t("hook: skipped (--no-hook)", "hook: omitido (--no-hook)"))
     try:
         data_dir()
     except FileNotFoundError:

@@ -217,6 +217,37 @@ def test_hook_install_is_idempotent(capsys, in_tmp):
     assert f"hook: {hook}" in out and "already there" in out
 
 
+def test_setup_warns_about_the_installed_hook(capsys, in_tmp):
+    """F5: el hook ejecuta comandos, así que setup avisa antes de instalar."""
+    code, out, _ = run(capsys, "setup", "opencode")
+    assert code == 0 and "review it before committing" in out
+
+
+@pytest.mark.parametrize("harness", sorted(HARNESSES))
+def test_no_hook_writes_config_and_rules_only(capsys, in_tmp, harness):
+    """F5: --no-hook deja el repo sin hook ni su estado asociado."""
+    code, out, _ = run(capsys, "setup", harness, "--no-hook")
+    assert code == 0
+    assert (in_tmp / HARNESSES[harness]["config"]).exists()
+    assert (in_tmp / HARNESSES[harness]["instructions"]).exists()
+    assert not (in_tmp / HARNESSES[harness]["hook"]).exists()
+    assert "hook: skipped" in out
+    assert not (in_tmp / ".claude" / "settings.json").exists()
+    ignore = in_tmp / ".gitignore"
+    assert not ignore.exists() or ".cairn-nudge.log" not in ignore.read_text(
+        encoding="utf-8"
+    )
+
+
+def test_no_hook_does_not_read_the_claude_settings(capsys, in_tmp):
+    """F5: sin hook no se valida .claude/settings.json, que no se va a tocar."""
+    (in_tmp / ".claude").mkdir()
+    (in_tmp / ".claude" / "settings.json").write_text("{not json", encoding="utf-8")
+    code, _, _ = run(capsys, "setup", "claude-code", "--no-hook")
+    assert code == 0
+    assert (in_tmp / ".mcp.json").exists()
+
+
 def test_claude_code_installs_the_measured_hook(capsys, in_tmp):
     from cairn_mem.setup import CC_HOOK_ASSET
 
