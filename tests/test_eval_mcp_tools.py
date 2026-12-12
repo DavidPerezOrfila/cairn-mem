@@ -59,6 +59,7 @@ def test_file_created_by_the_agent_is_removed(tmp_path):
 
 
 def _git_repo(path: Path) -> Path:
+    path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=path, check=True, capture_output=True)
     (path / "tracked.txt").write_text("one\n", encoding="utf-8")
     subprocess.run(["git", "add", "."], cwd=path, check=True, capture_output=True)
@@ -101,3 +102,38 @@ def test_repo_guard_leaves_the_users_files_alone(tmp_path):
 def test_repo_guard_is_a_noop_outside_a_repo(tmp_path):
     module = _module("eval_mcp_tools")
     assert module._snapshot_repo(tmp_path) == {}
+
+
+def test_case_worktree_is_disposable_and_keeps_the_real_refs(tmp_path):
+    module = _module("eval_mcp_tools")
+    source = _git_repo(tmp_path / "source")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=source,
+                          capture_output=True, check=True).stdout
+    refs = module._git_refs(source)
+    base = module._clone_project(source, tmp_path / "clone")
+    project = module._worktree(base, tmp_path / "case")
+    (project / "tracked.txt").write_text("agent\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-c", "user.name=e", "-c", "user.email=e@example.com",
+         "commit", "-qam", "agent"],
+        cwd=project, check=True, capture_output=True,
+    )
+    subprocess.run(["git", "branch", "agent-branch"], cwd=project,
+                   check=True, capture_output=True)
+    module._drop_project(base, project)
+    assert not project.exists()
+    assert subprocess.run(["git", "rev-parse", "HEAD"], cwd=source,
+                          capture_output=True, check=True).stdout == head
+    assert module._git_refs(source) == refs
+    assert module._git_changes(source) == {}
+
+
+def test_seed_runs_inside_the_worktree_without_reinitializing_it(tmp_path):
+    module = _module("eval_mcp_tools")
+    source = _git_repo(tmp_path / "source")
+    base = module._clone_project(source, tmp_path / "clone")
+    project = module._worktree(base, tmp_path / "case")
+    module._seed(project, tmp_path / "home")
+    assert (project / ".git").is_file()
+    assert (project / "app.py").exists()
+    assert (project / ".cairn" / "events.jsonl").exists()

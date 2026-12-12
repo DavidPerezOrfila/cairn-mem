@@ -20,7 +20,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1068 cases: 1053 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1070 cases: 1055 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -29,8 +29,9 @@
   fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, `setup`/`export`,
   `CAIRN_LANG`, the write-side A/B detection and
   resumable rows, the Claude Code `Stop` arm, the `setup` hook install path for both
-  harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval and
-  its real-store and real-repo damage gates, and direct Claude Code hook parsing/attribution/state
+  harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval
+  (each case in a worktree of a per-run clone) and its real-store and real-repo damage
+  gates, and direct Claude Code hook parsing/attribution/state
   tests, including Bash abbreviations, quoted and escaped `--personal`, comments,
   redirections, line continuations, expansions, command substitution, arithmetic,
   control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
