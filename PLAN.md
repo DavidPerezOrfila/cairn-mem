@@ -278,10 +278,11 @@ the same commit.
 ## 8. Pending work (2026-12-13)
 
 The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) closed F1, F2, F3, F4, F5,
-F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13; F2 (clock
-skew documented, `doctor` warns on a save more than 5 minutes ahead) and F9 (the
-multi-process missing-DB rebuild stress test, [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md))
-landed the same day. What is still open is below. Effort is wall-clock for one session,
+F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13, and
+`0.20.1` shipped F2 (clock skew documented, `doctor` warns on a save more than 5 minutes
+ahead) and F9 (the multi-process missing-DB rebuild stress test,
+[`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md)) on
+2026-12-14. What is still open is below. Effort is wall-clock for one session,
 waits included where noted.
 
 | # | Item | Source | Effort | Gate |

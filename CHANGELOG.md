@@ -150,6 +150,17 @@ an empty venv: `pip install cairn-mem==0.20.0` reports `cairn 0.20.0`, and `init
 `search` + `doctor` (exit 0) + `setup opencode` round-trip, the last one printing the F5
 trust warning and writing the hook asset.
 
+**0.20.1 release:** 2026-12-14 on PyPI and tag `v0.20.1`, published from GitHub Actions
+with Trusted Publishing (run
+[49176445758](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/49176445758),
+`build` and `publish` green). Contents: F2 (clock skew documented and the `doctor` warning,
+§4.11) and F9 (the 10-process missing-DB rebuild test, §4.12). No schema change. Wheel
+sha256 `5824cd028cf8fa8346f6315a30c035e815871468c1d271f489c8372e06b66b69`, sdist sha256
+`56534b46265268364baaadcb27bfc09029dcdd64a3395f14e03b8dd97084a15f`. Verified from PyPI in an
+empty venv: `pip install cairn-mem==0.20.1` reports `cairn 0.20.1`, `init` + `save` +
+`search` + `doctor` (exit 0) round-trip, and a save with a `ts` one hour ahead then `doctor`
+prints the F2 warning from the installed wheel.
+
 ## Round details
 
 The S30-S39 rounds (0.19.x) are described here.
