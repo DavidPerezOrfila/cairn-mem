@@ -7,6 +7,7 @@ cualquier otro comando; el JSONL no se toca.
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 from cairn_mem.anchor import is_stale
@@ -23,6 +24,8 @@ from cairn_mem.store import (
 )
 
 MAX_L0 = 3000
+# Un `ts` muy por delante del reloj local no se debe a una MCP lenta (S39).
+CLOCK_SKEW_NS = 5 * 60 * 1_000_000_000
 
 
 def _check(status: str, name: str, detail: str) -> dict:
@@ -152,6 +155,7 @@ def _events(root: Path) -> dict:
     last = max((i for i, line in enumerate(lines) if line.strip()), default=-1)
     torn_tail = bool(raw) and not raw.endswith(b"\n")
     count = 0
+    newest = 0
     for number, line in enumerate(lines):
         if not line.strip():
             continue
@@ -162,6 +166,7 @@ def _events(root: Path) -> dict:
                 continue  # misma tolerancia que el rebuild
             return _check("fail", "events", str(error))
         if event["op"] == "save":
+            newest = max(newest, int(event.get("ts", 0)))
             # S20: puerta antes de --share. El detector de escritura no ve lo que
             # ya está guardado; un secreto viejo sigue en el fichero y en Git.
             try:
@@ -184,6 +189,21 @@ def _events(root: Path) -> dict:
                     ),
                 )
         count += 1
+    ahead = newest - time.time_ns()
+    if ahead > CLOCK_SKEW_NS:
+        # El orden es (ts, línea): este save va al final y bloquea el supersede de
+        # su topic_key hasta que el reloj local lo alcance.
+        seconds = ahead // 1_000_000_000
+        return _check(
+            "warn",
+            "events",
+            t(
+                f"{count} events, newest save {seconds}s ahead of this clock: "
+                "it sorts last and blocks its topic until the clock catches up",
+                f"{count} eventos, el save más nuevo va {seconds}s por delante de "
+                "este reloj: ordena al final y bloquea su topic hasta que lo alcance",
+            ),
+        )
     return _check("ok", "events", t(f"{count} events", f"{count} eventos"))
 
 

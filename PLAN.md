@@ -277,17 +277,19 @@ the same commit.
 
 ## 8. Pending work (2026-12-13)
 
-The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) closed F1, F3, F4, F5, F6,
-F7, F8 and F10, and `0.20.0` shipped them on 2026-12-13. What is still open is below.
-Effort is wall-clock for one session, waits included where noted.
+The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) closed F1, F2, F3, F4, F5,
+F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13; F2 (clock
+skew documented, `doctor` warns on a save more than 5 minutes ahead) and F9 (the
+multi-process missing-DB rebuild stress test, [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md))
+landed the same day. What is still open is below. Effort is wall-clock for one session,
+waits included where noted.
 
 | # | Item | Source | Effort | Gate |
 | --- | --- | --- | ---: | --- |
-| 1 | F2 clock skew: a writer whose clock is behind can win after a merge because the order is `(ts, line)`, and nothing documents it | audit F2/H2 | 20 min (doc), +45 min for a `doctor` warning | `docs/DESIGN.md` + `DECISIONS.md` row |
-| 2 | F9 missing-DB concurrent rebuild: no multi-process stress test (8-20 processes opening a root without `cairn.db`) | audit F9/H4 | 90-150 min, +60-90 min if it reproduces | 3 OS x 2 Pythons, non-flaky |
-| 3 | H10 behaviour refactor of the hook with bench parity: F6 only split units, it did not change semantics | audit F6/H10, [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md) | 4-6 h (model tokens) | `bench/ab_write.py` n≈60 per arm, criteria in [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md) |
+| 1 | H10 behaviour refactor of the hook with bench parity: F6 only split units, it did not change semantics | audit F6/H10, [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md) | 4-6 h (model tokens) | `bench/ab_write.py` n≈60 per arm, criteria in [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md) |
 
-Order: 1, then 2; 3 only with a reason to touch attribution semantics. Not pending: the 4
+The hook refactor is not blocked by anything, but it only earns its 4-6 h with a reason to
+touch attribution semantics; F6 already took the review-risk win. Not pending: the 4
 `xfail` gaps in the secrets corpus and the ambiguity list in
 [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) are
 documented limits that carry their own reopen condition.

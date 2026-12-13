@@ -76,7 +76,22 @@ rebuilds it. Every line is validated by `parse_event` first: a bad `op`, `id`, `
 `title` or `body` fails with `events.jsonl línea N`; only a torn tail (no final `\n`) is
 tolerated. Expected full rebuild cost with 10k events: seconds on a busy machine (measured
 3.3 s on 2026-11-09; 570 ms when idle in S2). Incremental catch-up stays in the low
-milliseconds; see `docs/features/s7-incremental-sync.md`.
+milliseconds; see `docs/features/s7-incremental-sync.md`. Two processes that open a
+missing or stale index at once both rebuild: SQLite serializes the writes (WAL,
+`busy_timeout` 30 s) and the last `meta` fingerprint wins, so a lost race costs a surplus
+rebuild, never a divergent index. `tests/test_s40.py` keeps 10 processes honest.
+
+## Ordering and clock skew
+
+The applied order is `(ts, line number)`, and `ts` comes from the writer's
+`time.time_ns()`. That makes a merge deterministic without trusting append order, but it
+assumes the machines' clocks are roughly in sync: a writer whose clock is behind produces
+a save that sorts before older ones, and one whose clock is ahead produces a save that
+sorts last and, with a `topic_key`, blocks its supersede until the local clock reaches it.
+There is deliberately no monotonic guard: imported and replayed events must keep their
+original `ts`, and a local floor cannot survive a merge that brings a line with an older
+`ts`. `cairn doctor` warns when a stored save is more than 5 minutes ahead of the local
+clock; a clock that is behind leaves no trace in the log, so keep the machines on NTP.
 
 ## Writing and security
 

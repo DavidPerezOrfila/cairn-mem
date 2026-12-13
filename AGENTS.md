@@ -24,11 +24,12 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1074 cases: 1059 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1076 cases: 1061 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
-  tail repair and the 8-process append, the purge under a concurrent append and its
-  Git-excluded backup, incremental sync, retrieval, the paraphrase gate for `keywords`,
+  tail repair, the 8-process append and the 10-process rebuild of a root without
+  `cairn.db` (F9), the purge under a concurrent append and its Git-excluded backup,
+  incremental sync, retrieval, the paraphrase gate for `keywords`,
   the secrets corpus, dedupe/pin/purge/topics/history, the golden set, the integrity audit
   fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, `setup`/`export`,
   `CAIRN_LANG`, the write-side A/B detection and
@@ -265,7 +266,9 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   It parses `events.jsonl` with `parse_event` (line-numbered failures), re-runs
   `reject_secrets` on every `save` (title/body/why/source/topic/keywords/anchor_path) and on
   every `sessions.jsonl` recap (S20: a stored secret is `fail`/`secrets`, the gate before
-  `--share`), and refreshes `cairn.db`/`MEMORY.md` only because it opens the `Store`,
+  `--share`), warns (`warn`/`events`) when a stored save's `ts` is more than 5 minutes ahead
+  of the local clock (F2 clock skew: it sorts last and blocks its `topic_key`), and refreshes
+  `cairn.db`/`MEMORY.md` only because it opens the `Store`,
   like every other command. Exit code 1 only on `fail`; `warn` keeps it 0. `GITIGNORE_ENTRIES`
   is defined once in `paths.py` (the `cairn.db-*` drift came from the copy in `doctor.py`).
 - **Setup:** `setup.py` holds one table (`HARNESSES`) with the config file, the JSON path of
