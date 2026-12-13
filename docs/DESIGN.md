@@ -78,6 +78,18 @@ tolerated. Expected full rebuild cost with 10k events: seconds on a busy machine
 3.3 s on 2026-11-09; 570 ms when idle in S2). Incremental catch-up stays in the low
 milliseconds; see `docs/features/s7-incremental-sync.md`.
 
+## Ordering and clock skew
+
+The applied order is `(ts, line number)`, and `ts` comes from the writer's
+`time.time_ns()`. That makes a merge deterministic without trusting append order, but it
+assumes the machines' clocks are roughly in sync: a writer whose clock is behind produces
+a save that sorts before older ones, and one whose clock is ahead produces a save that
+sorts last and, with a `topic_key`, blocks its supersede until the local clock reaches it.
+There is deliberately no monotonic guard: imported and replayed events must keep their
+original `ts`, and a local floor cannot survive a merge that brings a line with an older
+`ts`. `cairn doctor` warns when a stored save is more than 5 minutes ahead of the local
+clock; a clock that is behind leaves no trace in the log, so keep the machines on NTP.
+
 ## Writing and security
 
 - **Reject** (do not redact) text that looks like a secret: cloud keys (`AKIA...`),

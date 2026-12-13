@@ -680,3 +680,19 @@ falsely attribute a save to the project and suppress another session's nudge.
 - [x] Design and unit map in
   [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md). Gate:
   `1059 passed, 11 skipped, 4 xfailed`; `ruff` and `mypy` clean; snapshot `--check` ok.
+
+### 4.11 F2: clock skew is documented and diagnosed (2026-12-13)
+
+The audit's F2/H2 found that the applied order is `(ts, line number)` and `ts` comes from
+the writer's clock, so a machine that is behind can make a semantically older save win
+after a merge, and nothing said so.
+
+- [x] `docs/DESIGN.md` gained "Ordering and clock skew": what the order guarantees, what it
+  assumes, why there is no monotonic guard (import and replay keep their original `ts`, and
+  a local floor does not survive a merge that lands an older line).
+- [x] `DECISIONS.md` row for the same decision, so the next round does not "fix" it.
+- [x] `cairn doctor` warns (`warn`/`events`) when a stored save is more than 5 minutes
+  ahead of the local clock: that one is observable from the log, it sorts last and it
+  blocks the supersede of its `topic_key` until the clock catches up. A clock that is
+  behind leaves no trace, and the check does not re-parse `events.jsonl`: it reuses the
+  line loop that already validates every event.

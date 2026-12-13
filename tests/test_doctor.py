@@ -3,10 +3,12 @@
 import json
 import os
 import sqlite3
+import time
 
 import pytest
 
 from cairn_mem.cli import main
+from cairn_mem.store import Store
 
 
 @pytest.fixture(autouse=True)
@@ -254,3 +256,20 @@ def test_doctor_reports_git_conflict_markers(capsys, in_tmp):
 
     assert code == 1
     assert "unresolved Git merge conflict marker" in out
+
+
+def test_doctor_warns_when_a_save_comes_from_a_clock_ahead(capsys, in_tmp):
+    """El orden es (ts, línea): un save con el reloj adelantado ordena al final y
+    bloquea su topic_key hasta que el reloj local lo alcanza."""
+    run(capsys, "init")
+    store = Store(str(in_tmp / ".cairn"))
+    try:
+        store.save(kind="fact", title="t", body="b", ts=time.time_ns() + 3_600_000_000_000)
+    finally:
+        store.close()
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "warn  events" in out
+    assert "ahead of this clock" in out
