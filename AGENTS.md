@@ -2,8 +2,10 @@
 
 ## State and scope
 
-- **State:** `0.20.0` is published (2026-12-13, tag `v0.20.0`, Trusted Publishing); it
-  carries F5, F6, F7, F8 and F10 from the 2026-12-03 audit and the new `PLAN.md` §8. Every
+- **State:** `0.20.1` is published (2026-12-14, tag `v0.20.1`, Trusted Publishing); it
+  carries F2 (clock skew documented, `doctor` warns on a save more than 5 minutes ahead,
+  `CHANGELOG.md` §4.11) and F9 (the 10-process missing-DB rebuild test, §4.12) on top of
+  `0.20.0` with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
   round through S39 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
