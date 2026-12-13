@@ -696,3 +696,16 @@ after a merge, and nothing said so.
   blocks the supersede of its `topic_key` until the clock catches up. A clock that is
   behind leaves no trace, and the check does not re-parse `events.jsonl`: it reuses the
   line loop that already validates every event.
+
+### 4.12 F9: the missing-DB concurrent rebuild is covered (2026-12-13)
+
+F9/H4 was "not reproduced": `rebuild` has no lock of its own and relies on SQLite. The
+measurement closes it with a test instead of a lock.
+
+- [x] `tests/test_s40.py`: 10 processes open one root that has 200 events and no
+  `cairn.db`, each saves and searches. Green 7/7 consecutively on Windows 3.14; the CI
+  matrix covers the 3 OS × 2 Pythons gate.
+- [x] `docs/DESIGN.md` states the guarantee: concurrent rebuilds are serialized by SQLite
+  (WAL, `busy_timeout` 30 s) and the last `meta` fingerprint wins, so a lost race costs a
+  surplus rebuild, never a divergent index. No lock was added because nothing reproduced.
+- [x] Evidence in [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md).

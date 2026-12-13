@@ -24,11 +24,12 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1075 cases: 1060 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1076 cases: 1061 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
-  tail repair and the 8-process append, the purge under a concurrent append and its
-  Git-excluded backup, incremental sync, retrieval, the paraphrase gate for `keywords`,
+  tail repair, the 8-process append and the 10-process rebuild of a root without
+  `cairn.db` (F9), the purge under a concurrent append and its Git-excluded backup,
+  incremental sync, retrieval, the paraphrase gate for `keywords`,
   the secrets corpus, dedupe/pin/purge/topics/history, the golden set, the integrity audit
   fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, `setup`/`export`,
   `CAIRN_LANG`, the write-side A/B detection and
