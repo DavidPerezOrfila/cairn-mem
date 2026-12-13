@@ -580,7 +580,68 @@ tokenizer; `hits` stays closed (its `PLAN.md` §5 row carries the newer conditio
   baselines. Gate: 1043 passed, 11 skipped, 4 xfailed; `ruff` and `mypy`
   clean.
 
-### 4.6 F6: the Claude Code Bash parser split into units (2026-12-13)
+### 4.6 F7: README/CLI parity and the `PLAN.md` split (2026-12-12)
+
+The audit read the README against `cairn --help`: the command table was missing
+`pin`/`unpin`/`purge`/`topics`/`history`, `--version`, `search --kind/--topic/--stale`,
+`mcp --read-only` and `setup ... pi`, it named the L0 `MEMORIA.md`, and `PLAN.md` mixed the
+active plan, release notes and audit logs in 835 lines with `M8ven`/`Slide 1` leftovers.
+
+- [x] `tests/test_docs.py` pins the README `## Commands` table to the CLI parser: the
+  documented command set must equal the subcommand choices, so a command cannot ship
+  undocumented.
+- [x] README: the missing commands and flags, `MEMORY.md` as the L0 file, and examples that
+  run as written.
+- [x] The 581 lines of release history and round details moved to this file with their
+  section numbers, so references changed only the file name; `PLAN.md` keeps the active plan
+  (SLOs, milestones, backlog and risks) and the template leftovers are gone.
+- [x] Merged in PR #130 (`70d324f` README/CLI, `c8abf0c` PLAN split); ADR row in
+  [`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+### 4.7 F8: the wheel is smoked in CI (2026-12-12)
+
+CI ran tests, `ruff` and `mypy` only, so a broken wheel or missing package data could reach
+a release with every test green.
+
+- [x] A `packaging` job builds with `uv build`, installs `dist/*.whl` with `pip` in a fresh
+  `python -m venv .venv-smoke` and calls the installed binary: `--version`, `init`, `save`,
+  `search` (asserted through `grep`) and `setup opencode`, then checks that the hook asset
+  was written. A wheel without `assets/stop` fails the PR.
+- [x] The smoke runs in `$RUNNER_TEMP`, not in the dogfooded store, so the checkout and its
+  `.cairn/` stay untouched (`05117f7`).
+- [x] Merged in PR #131 (`5a49106` job, `05117f7` isolation).
+
+### 4.8 F5: `setup --no-hook` and the trust warning (2026-12-12)
+
+`setup` installs executable hook content; the audit noted the trust implication was
+under-documented and a teammate cloning the repo had no opt-out.
+
+- [x] `cairn setup <harness> --no-hook` writes only the MCP config and the rules snippet and
+  does not read `.claude/settings.json`.
+- [x] The install prints a trust warning, and `SECURITY.md`/`README.md` state that a cloned
+  repo inherits executable content that runs on session events and has to be reviewed before
+  committing.
+- [x] The default stays the measured hook (S38: 30/30 against the snippet alone). No
+  repo-local hash: the asset is versioned in the same repo, so the pin would be circular,
+  and `tests/test_setup.py` already pins the installed bytes (+31 lines).
+- [x] Merged in PR #132 (`5822479`); ADR row in `docs/DECISIONS.md`.
+
+### 4.9 F10: the MCP eval is contained (2026-12-12)
+
+The eval harness restored only `events.jsonl` and `sessions.jsonl` and ran `opencode` in the
+real repo, so an agent could change anything else in the checkout.
+
+- [x] The real repo is guarded before and after each run: a `git status --porcelain` snapshot
+  restores a clean tracked file, removes a new untracked one and leaves the user's own files
+  alone (`13506c5`).
+- [x] Each case runs in a detached worktree of a per-run clone (local hardlinks), removed
+  afterwards, so the agent can commit or rewrite branches there without touching the real
+  refs, which are asserted unchanged (`14d1fe0`).
+- [x] 10 tests in `tests/test_eval_mcp_tools.py` pin both guards; ADR row in
+  `docs/DECISIONS.md`.
+- [x] Merged in PR #133 and #134.
+
+### 4.10 F6: the Claude Code Bash parser split into units (2026-12-13)
 
 The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) F6/H10 measured the hook's
 `_bash_analysis` at complexity 372 over 867 lines, against 29 for the next function in the
