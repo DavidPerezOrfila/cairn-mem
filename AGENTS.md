@@ -2,9 +2,9 @@
 
 ## State and scope
 
-- **State:** `0.19.2` is published (2026-12-11, tag `v0.19.2`, Trusted Publishing); a patch
-  carrying S39 (a dotted version is an FTS5 phrase) and the `PLAN.md` §5 `hits` note.
-  Every round through S39 is implemented, the Pi harness is merged, Bash save-attribution
+- **State:** `0.20.0` is published (2026-12-13, tag `v0.20.0`, Trusted Publishing); it
+  carries F5, F6, F7, F8 and F10 from the 2026-12-03 audit and the new `PLAN.md` §8. Every
+  round through S39 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
