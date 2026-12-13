@@ -579,3 +579,32 @@ tokenizer; `hits` stays closed (its `PLAN.md` §5 row carries the newer conditio
   and `bench/retrieval.jsonl` 0.97 / 1.00 / 0.96, both equal to their S22
   baselines. Gate: 1043 passed, 11 skipped, 4 xfailed; `ruff` and `mypy`
   clean.
+
+### 4.6 F6: the Claude Code Bash parser split into units (2026-12-13)
+
+The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) F6/H10 measured the hook's
+`_bash_analysis` at complexity 372 over 867 lines, against 29 for the next function in the
+repo. The behavior is covered (92 % per file), so the cost is review: a change there can
+falsely attribute a save to the project and suppress another session's nudge.
+
+- [x] Split inside the same file, not into importable modules: `setup` and
+  `bench/ab_write.py` install one standalone asset, and a package would change that
+  install surface and the measured parity. New units: `_Loop`, `_Command`, `_CairnFacts`,
+  `_UvFacts`, `_apply_cairn_scope`, `_apply_uv_scope`, `_apply_control_flow`,
+  `_resolve_save`, `_arbitrate`, `_finish_statement`, `_finish_pipeline` and `_verdict`;
+  `_bash_analysis` keeps only the token loop.
+- [x] Behavior preservation is proved, not assumed: `bench/hook_snapshot.py` writes
+  `tests/hook_bash_snapshot.json` (149 commands with `_bash_tokens` and the full
+  `_BashState`), generated with the **HEAD** asset before the refactor;
+  `tests/test_hook_snapshot.py` compares it and `--check` fails on a stale fixture. The
+  refactor also ran a one-off differential over 6400 random commands (plus an exhaustive
+  two-token product) against the HEAD asset: 0 differences.
+- [x] `tests/test_hook_structure.py` keeps the ceiling measured: no function over 60
+  branches or 160 lines. `_bash_analysis` went from 372 / 867 to 20 / 64, the largest
+  function in the file is `_cairn_facts` at 54 / 90, and the file grows 1942 → 2124 lines
+  (signatures and intermediate states).
+- [x] The 407 direct hook tests and the 2.1.345 `Stop` semantics stay untouched; H10 (a
+  behavior refactor with bench parity) stays open.
+- [x] Design and unit map in
+  [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md). Gate:
+  `1059 passed, 11 skipped, 4 xfailed`; `ruff` and `mypy` clean; snapshot `--check` ok.
