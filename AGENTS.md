@@ -13,14 +13,18 @@
   a free-standing `0.2.1` is an FTS5
   phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the
   `PLAN.md` §5 `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
-  `hits` itself stays closed. The release history lives in `CHANGELOG.md`; the
+  `hits` itself stays closed. F6 (2026-12-13, `CHANGELOG.md` §4.6) split the Claude Code
+  hook's Bash parser by unit inside the same standalone asset: the largest function went
+  from 372 branches / 867 lines to 54 / 90, and `tests/hook_bash_snapshot.json` (149
+  commands) plus `tests/test_hook_structure.py` keep it from growing back. The release
+  history lives in `CHANGELOG.md`; the
   open follow-up work, the risks and the conditions that reopen an item live in
   `PLAN.md` §5 and §6; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1070 cases: 1055 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (1074 cases: 1059 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair and the 8-process append, the purge under a concurrent append and its
@@ -36,7 +40,8 @@
   redirections, line continuations, expansions, command substitution, arithmetic,
   control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
   `errexit` state, subshell/brace groups, repeated negation, `lastpipe`, conditional
-  saves, and saves after `cd`, plus the README command table pinned to the CLI parser.
+  saves, and saves after `cd`, plus the README command table pinned to the CLI parser, the
+  Bash parser snapshot of the hook and its per-function size ceiling.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `CHANGELOG.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has
@@ -64,6 +69,8 @@ python bench/bench_sync.py --reps 40                # 2 writers incremental sync
 python bench/bench_retrieval.py --distractors 10000 # ranking al crecer el índice
 python bench/bench_retrieval.py --file bench/paraphrase.jsonl  # P@3 de léxico/flexión/paráfrasis
 python bench/bench_hits.py                          # condición §5 `hits` sobre los stores reales
+python bench/hook_snapshot.py                       # regenera la fotografía del parser del hook
+python bench/hook_snapshot.py --check               # falla si la fotografía quedó obsoleta
 python bench/bench_anchors.py --reps 30             # coste de los anclas en save
 python bench/ab_write.py --reps 30                  # A/B de escritura (requiere opencode)
 python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/cc-round4-rows.jsonl
@@ -305,7 +312,14 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   personal or unreachable save still nudges. Known attribution gaps are tracked in
   `docs/features/bash-save-attribution.md`. The installed asset stays one standalone file so
   `setup` and the package copy identical bytes; its size is a deliberate exception to
-  the 800-line soft ceiling.
+  the 800-line soft ceiling. Since F6 the parser is split by unit **inside that file**
+  (`_Loop`, `_Command`, `_CairnFacts`/`_uv_facts`, `_apply_cairn_scope`, `_apply_uv_scope`,
+  `_apply_control_flow`, `_resolve_save`, `_arbitrate`, `_finish_statement`,
+  `_finish_pipeline`, `_verdict`; the map is in `docs/features/hook-bash-parser.md`): treat
+  a function over 60 branches or 160 lines as a defect, because `tests/test_hook_structure.py`
+  fails there. `tests/hook_bash_snapshot.json` records 149 commands with the tokenizer output
+  and the full `_BashState`; a refactor compares against it and never regenerates it to get
+  green.
 - **Export:** `cairn export` is a snapshot of active memories grouped by kind, plus the
   last N recaps only when `--sessions N` is given. No stale marks: that would hash every
   anchor and turn a copy into `check`. It must stay byte-identical across runs.
