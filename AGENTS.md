@@ -13,7 +13,7 @@
   a free-standing `0.2.1` is an FTS5
   phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the
   `PLAN.md` §5 `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
-  `hits` itself stays closed. F6 (2026-12-13, `CHANGELOG.md` §4.6) split the Claude Code
+  `hits` itself stays closed. F6 (2026-12-13, `CHANGELOG.md` §4.10) split the Claude Code
   hook's Bash parser by unit inside the same standalone asset: the largest function went
   from 372 branches / 867 lines to 54 / 90, and `tests/hook_bash_snapshot.json` (149
   commands) plus `tests/test_hook_structure.py` keep it from growing back. The release

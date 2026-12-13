@@ -283,13 +283,13 @@ Effort is wall-clock for one session, waits included where noted.
 
 | # | Item | Source | Effort | Gate |
 | --- | --- | --- | ---: | --- |
-| 1 | `CHANGELOG.md` sections for F5, F7, F8 and F10: they only have a `DECISIONS.md` row, so the release note would list slices nobody can read | `git log`, `docs/DECISIONS.md` | 15 min | docs-only; `pytest -q` unchanged |
-| 2 | `0.20.0` release: `main` already carries F5, F6, F7, F8 and F10 and `pyproject.toml` is still `0.19.2` (last published 2026-12-11) | `CHANGELOG.md` §4.6 | 25-35 min | tag `v0.20.0`, publish workflow green, clean-venv install |
-| 3 | F2 clock skew: a writer whose clock is behind can win after a merge because the order is `(ts, line)`, and nothing documents it | audit F2/H2 | 20 min (doc), +45 min for a `doctor` warning | `docs/DESIGN.md` + `DECISIONS.md` row |
-| 4 | F9 missing-DB concurrent rebuild: no multi-process stress test (8-20 processes opening a root without `cairn.db`) | audit F9/H4 | 90-150 min, +60-90 min if it reproduces | 3 OS x 2 Pythons, non-flaky |
-| 5 | H10 behaviour refactor of the hook with bench parity: F6 only split units, it did not change semantics | audit F6/H10, [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md) | 4-6 h (model tokens) | `bench/ab_write.py` n≈60 per arm, criteria in [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md) |
+| 1 | `0.20.0` release: `main` already carries F5, F6, F7, F8 and F10 and `pyproject.toml` is still `0.19.2` (last published 2026-12-11) | `CHANGELOG.md` §4.6-§4.10 | 25-35 min | tag `v0.20.0`, publish workflow green, clean-venv install |
+| 2 | F2 clock skew: a writer whose clock is behind can win after a merge because the order is `(ts, line)`, and nothing documents it | audit F2/H2 | 20 min (doc), +45 min for a `doctor` warning | `docs/DESIGN.md` + `DECISIONS.md` row |
+| 3 | F9 missing-DB concurrent rebuild: no multi-process stress test (8-20 processes opening a root without `cairn.db`) | audit F9/H4 | 90-150 min, +60-90 min if it reproduces | 3 OS x 2 Pythons, non-flaky |
+| 4 | H10 behaviour refactor of the hook with bench parity: F6 only split units, it did not change semantics | audit F6/H10, [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md) | 4-6 h (model tokens) | `bench/ab_write.py` n≈60 per arm, criteria in [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md) |
 
-Order: 1 then 2 (both cheap, and 2 needs 1), then 3, then 4; 5 only with a reason to touch
-attribution semantics. Not pending: the 4 `xfail` gaps in the secrets corpus and the
-ambiguity list in [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md)
-are documented limits that carry their own reopen condition.
+Order: 1 first (it is cheap and it closes the five slices already on `main`), then 2, then 3;
+4 only with a reason to touch attribution semantics. Not pending: the 4 `xfail` gaps in the
+secrets corpus and the ambiguity list in
+[`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) are
+documented limits that carry their own reopen condition.
