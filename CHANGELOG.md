@@ -139,6 +139,17 @@ in `events.jsonl`) and its docs. No schema change. Verified with a clean install
 with Trusted Publishing. Contents: S39 (a dotted version is an FTS5 phrase) and the
 `PLAN.md` §5 `hits` note. No schema change.
 
+**0.20.0 release:** 2026-12-13 on PyPI and tag `v0.20.0`, published from GitHub Actions
+with Trusted Publishing (run
+[49163159951](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/49163159951),
+`build` 10 s and `publish` 15 s, both green). Contents: F5, F6, F7, F8 and F10 (§4.6-§4.10)
+and the new `PLAN.md` §8. No schema change. Wheel sha256
+`4c4c48a0b428e2fb612e23ec099ff2fa349836209c66065afee10f31600bf143`, sdist sha256
+`2ac7c197dc8ce09be961ac21a09482e071d5249598fdc420a79e4ee4114db286`. Verified from PyPI in
+an empty venv: `pip install cairn-mem==0.20.0` reports `cairn 0.20.0`, and `init` + `save` +
+`search` + `doctor` (exit 0) + `setup opencode` round-trip, the last one printing the F5
+trust warning and writing the hook asset.
+
 ## Round details
 
 The S30-S39 rounds (0.19.x) are described here.
