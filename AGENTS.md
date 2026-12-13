@@ -19,7 +19,7 @@
   commands) plus `tests/test_hook_structure.py` keep it from growing back. The release
   history lives in `CHANGELOG.md`; the
   open follow-up work, the risks and the conditions that reopen an item live in
-  `PLAN.md` §5 and §6; this file carries the current contract only, never a
+  `PLAN.md` §5, §6 and §8; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
