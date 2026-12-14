@@ -275,23 +275,23 @@ TDD: red test, minimal change, gate, measure, and update PLAN.md and AGENTS.md i
 the same commit.
 ```
 
-## 8. Pending work (2026-12-13)
+## 8. Pending work (closed 2026-12-14)
 
 The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) closed F1, F2, F3, F4, F5,
 F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13, and
 `0.20.1` shipped F2 (clock skew documented, `doctor` warns on a save more than 5 minutes
 ahead) and F9 (the multi-process missing-DB rebuild stress test,
 [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md)) on
-2026-12-14. What is still open is below. Effort is wall-clock for one session,
-waits included where noted.
+2026-12-14. Nothing is pending.
 
-| # | Item | Source | Effort | Gate |
-| --- | --- | --- | ---: | --- |
-| 1 | H10 behaviour refactor of the hook with bench parity: F6 only split units, it did not change semantics | audit F6/H10, [`docs/features/hook-bash-parser.md`](docs/features/hook-bash-parser.md) | 4-6 h (model tokens) | `bench/ab_write.py` n≈60 per arm, criteria in [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md) |
-
-The hook refactor is not blocked by anything, but it only earns its 4-6 h with a reason to
-touch attribution semantics; F6 already took the review-risk win. Not pending: the 4
-`xfail` gaps in the secrets corpus and the ambiguity list in
+S41/H10 closed on 2026-12-14: the Claude Code hook's Bash shell-semantics parser (2124 lines,
+64 functions) was replaced by a small safe command grammar (783 lines, 30 functions) with
+explicit `None` for ambiguous constructs, backed by the version 2 snapshot (149 commands)
+and characterization tests. Round 7 of [`bench/ab_write_protocol.md`](bench/ab_write_protocol.md)
+passed all six criteria at n = 60 per arm: `stop` 60/60 (Wilson 0.940-1.000) against
+`empty` 27/60 (0.331-0.575), 1.18x tokens, 28 sessions nudged exactly once, 120/120
+`exit == 0`; numbers in [`docs/AB_RESULTS.md`](docs/AB_RESULTS.md#write-side-ab-round-7-s41-safe-grammar-hook-parity-2026-12-14).
+Not pending: the 4 `xfail` gaps in the secrets corpus and the ambiguity list in
 [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) are
 documented limits that carry their own reopen condition.
 
@@ -299,5 +299,4 @@ S40 (2026-12-14) corrected the two acceptance boxes in
 [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) that were
 still unchecked: quoted/abbreviated `--personal` and conservative attribution of expansions,
 nested shells, subshells and conditional saves were already implemented and covered by
-`tests/test_claude_hook.py` (173 focused tests green). No behavior changed; H10 remains the
-only pending slice.
+`tests/test_claude_hook.py` (173 focused tests green). No behavior changed.

@@ -728,3 +728,34 @@ were still unchecked although the behavior and its tests already shipped: quoted
 `--personal`/`--pers` never satisfy a project session, and expansions, nested shells,
 subshells and conditional saves stay conservative. Docs-only fix; H10 stays the only item
 in `PLAN.md` §8.
+
+### 4.14 S41/H10: safe Bash grammar for the Claude Code hook (2026-12-14)
+
+The Claude Code hook's Bash parser was a 2124-line shell-semantics state machine
+(`_BashState`, `_Loop`, `_Command`, scope mutation, `errexit`, `uv`/`eval`). It is replaced
+by a small safe command grammar that attributes direct `cairn save` commands and returns
+`None` for everything else, so the project-event delta decides.
+
+- [x] Safe grammar: split on `;`/newline; strip `builtin`/`command` prefixes; treat
+  pipelines, `&&`/`||`/`&`, subshells/groups, control words, shell builtins/mutators,
+  `eval`, nested shells, `uv`/`pipx`, `env`/`xargs`, expansions in command/options,
+  malformed quoting and uncertain scopes as `None`; keep quoted/escaped `--personal`/
+  `--pers` and command-local `CAIRN_DIR`; bound substitution recursion with
+  `MAX_PARSE_DEPTH` (32). The hook still never executes transcript commands and `main()`
+  keeps the tri-state fallback.
+- [x] Asset metrics: 2124 → 783 lines, 64 → 30 functions, max function 54/90 → 29/56;
+  `tests/hook_bash_snapshot.json` version 2 has 149 commands (tokens + `_bash_save`, no
+  state); `tests/test_hook_structure.py` ceilings unchanged (60 branches / 160 lines).
+- [x] Tests and gates: focused hook suite 224 passed; full suite 878 passed, 11 skipped,
+  4 xfailed; coverage 95.22 % (2699 statements, 129 missed; hook 97 %, 575/19);
+  `ruff check src tests bench`, `mypy src`, `git diff --check`,
+  `python bench/hook_snapshot.py --check` pass; wheel/sdist asset byte parity verified.
+- [x] Round 7 (`bench/ab_write_protocol.md`) at n = 60 per arm, Claude Code 2.1.346
+  pinned `claude-sonnet-5-5`: `stop` 60/60 (Wilson 0.940-1.000) vs `empty` 27/60
+  (0.331-0.575), 1.18x tokens, 28 sessions nudged once and saved after, 60/60 stop
+  winners carry the timezone reason, 120/120 `exit == 0`; all six criteria pass.
+- [ ] Read-only Opus review before commit; no HIGH findings (skipped on 2026-12-15
+  on the user's time-constrained instruction).
+- [x] Docs updated: `AGENTS.md`, `docs/DECISIONS.md`, `docs/features/s41-hook-safe-grammar.md`,
+  `docs/features/hook-bash-parser.md`, `docs/features/bash-save-attribution.md`,
+  `docs/AB_RESULTS.md` and `PLAN.md` §8 (closed).

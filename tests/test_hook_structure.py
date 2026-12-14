@@ -1,9 +1,8 @@
-"""Presupuesto de tamaño y complejidad del parser Bash del hook (F6).
+"""Presupuesto de tamaño y complejidad del parser Bash del hook (F6, S41).
 
-El audit 2026-12-03 midió `_bash_analysis` con complejidad 372 en 867 líneas, frente a 29
-del siguiente. El parser vive dentro de un asset que se instala tal cual, así que la única
-forma de que no vuelva a crecer como un bloque es un techo medido: ninguna función pasa de
-`MAX_COMPLEXITY` ramas ni de `MAX_LINES` líneas.
+El audit 2026-12-03 midió `_bash_analysis` con complejidad 372 en 867 líneas. S41 sustituyó
+esa máquina de estados por una gramática segura pequeña; el techo medido sigue igual:
+ninguna función pasa de `MAX_COMPLEXITY` ramas ni de `MAX_LINES` líneas.
 """
 
 import ast
@@ -65,17 +64,12 @@ def test_no_hook_function_exceeds_the_complexity_budget():
 def test_bash_parser_is_split_into_named_units():
     names = {name for name, _, _ in _functions()}
     assert {
-        "_bash_analysis",
-        "_process_segment",
-        "_command",
-        "_cairn_facts",
-        "_uv_facts",
-        "_apply_cairn_scope",
-        "_apply_uv_scope",
-        "_apply_control_flow",
-        "_resolve_save",
-        "_arbitrate",
-        "_finish_statement",
-        "_finish_pipeline",
-        "_verdict",
+        "_bash_save",
+        "_split_commands",
+        "_strip_command_prefixes",
+        "_cairn_save_segment",
+        "_segment_save",
+        "_saving_substitution",
+        "_personal_option",
+        "_cairn_dir_override",
     } <= names

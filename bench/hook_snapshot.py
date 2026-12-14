@@ -178,31 +178,18 @@ def _load():
     return module
 
 
-def _state_dict(state) -> dict:
-    data = {}
-    for field in state._fields:
-        value = getattr(state, field)
-        if isinstance(value, frozenset):
-            value = sorted([list(item) for item in value])
-        data[field] = value
-    return data
-
-
 def build() -> dict:
     module = _load()
     cases = []
     for command in CORPUS:
-        tokens = module._bash_tokens(command)
-        analysis = module._bash_analysis(command)
         cases.append(
             {
                 "command": command,
-                "tokens": tokens,
-                "saved": analysis.saved,
-                "state": _state_dict(analysis.state),
+                "tokens": module._bash_tokens(command),
+                "saved": module._bash_save(command),
             }
         )
-    return {"version": 1, "cases": cases}
+    return {"version": 2, "cases": cases}
 
 
 def render(snapshot: dict) -> str:
