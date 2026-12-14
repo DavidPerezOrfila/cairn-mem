@@ -28,8 +28,8 @@ installed hook in `bench/ab_write.py` (round 7).
 - [x] `pytest -q`, `ruff check src tests bench`, `mypy src`, coverage ≥ 80 %,
       `git diff --check` and `python bench/hook_snapshot.py --check` pass.
 - [x] `bench/ab_write.py` round 7 passes criteria 1-6 at n = 60 per arm.
-- [ ] Read-only review before commit; no HIGH findings (skipped on 2026-12-15 on
-      the user's time-constrained instruction).
+- [x] Read-only Opus review of the safe-grammar core (post-merge, 2026-12-15):
+      APPROVE, HIGH: NONE, MEDIUM: NONE.
 
 ## Slices
 
@@ -40,6 +40,9 @@ installed hook in `bench/ab_write.py` (round 7).
 ## Evidence
 
 - Focused hook suite: 224 passed. Full suite: 878 passed, 11 skipped, 4 xfailed.
+- Read-only Opus review of `_saving_substitution`, `_split_commands`,
+  `_strip_command_prefixes`, `_cairn_save_segment`, `_segment_save`, `_bash_save` and
+  `_project_tool_save` on the final code: APPROVE, HIGH: NONE, MEDIUM: NONE (2026-12-15).
 - Coverage: 2699 statements, 129 missed, 95.22 %; hook 575 statements, 19 missed,
   97 %. `ruff check src tests bench`, `mypy src`, `git diff --check`,
   `python bench/hook_snapshot.py --check` (149 cases) pass.

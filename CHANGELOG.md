@@ -754,8 +754,8 @@ by a small safe command grammar that attributes direct `cairn save` commands and
   pinned `claude-sonnet-5-5`: `stop` 60/60 (Wilson 0.940-1.000) vs `empty` 27/60
   (0.331-0.575), 1.18x tokens, 28 sessions nudged once and saved after, 60/60 stop
   winners carry the timezone reason, 120/120 `exit == 0`; all six criteria pass.
-- [ ] Read-only Opus review before commit; no HIGH findings (skipped on 2026-12-15
-  on the user's time-constrained instruction).
+- [x] Read-only Opus review of the safe-grammar core (post-merge, 2026-12-15):
+  APPROVE, HIGH: NONE, MEDIUM: NONE.
 - [x] Docs updated: `AGENTS.md`, `docs/DECISIONS.md`, `docs/features/s41-hook-safe-grammar.md`,
   `docs/features/hook-bash-parser.md`, `docs/features/bash-save-attribution.md`,
   `docs/AB_RESULTS.md` and `PLAN.md` §8 (closed).
