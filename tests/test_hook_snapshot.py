@@ -1,8 +1,8 @@
-"""Fotografía del parser Bash del hook de Claude Code (F6).
+"""Fotografía del parser Bash del hook de Claude Code (S41).
 
 `tests/hook_bash_snapshot.json` la genera `bench/hook_snapshot.py` desde `_bash_tokens`
-y `_bash_analysis`. Un refactor del parser tiene que dejar casos, tokens y estado
-idénticos: es la garantía de que la tabla de atribución medida no cambia.
+y `_bash_save`. Desde S41 la gramática es pequeña y deliberada: los comandos fuera de
+ella quedan ambiguos (`None`) y decide el delta de eventos del proyecto.
 """
 
 import importlib.util
@@ -27,41 +27,25 @@ def hook():
 @pytest.fixture(autouse=True)
 def _clean_environment(monkeypatch):
     monkeypatch.delenv("CAIRN_DIR", raising=False)
-    monkeypatch.delenv("UV_WORKING_DIR", raising=False)
-
-
-def _state_signature(state):
-    return {
-        field: sorted([list(item) for item in value])
-        if isinstance(value := getattr(state, field), frozenset)
-        else value
-        for field in state._fields
-    }
 
 
 def test_snapshot_has_the_full_corpus():
     snapshot = json.loads(FIXTURE.read_text(encoding="utf-8"))
-    assert snapshot["version"] == 1
+    assert snapshot["version"] == 2
     assert len(snapshot["cases"]) >= 149
     assert {case["saved"] for case in snapshot["cases"]} == {True, False, None}
 
 
-def test_bash_analysis_matches_the_snapshot(hook):
+def test_bash_save_matches_the_snapshot(hook):
     snapshot = json.loads(FIXTURE.read_text(encoding="utf-8"))
     failures = []
     for case in snapshot["cases"]:
         command = case["command"]
-        analysis = hook._bash_analysis(command)
         actual = {
             "tokens": hook._bash_tokens(command),
-            "saved": analysis.saved,
-            "state": _state_signature(analysis.state),
+            "saved": hook._bash_save(command),
         }
-        expected = {
-            "tokens": case["tokens"],
-            "saved": case["saved"],
-            "state": case["state"],
-        }
+        expected = {"tokens": case["tokens"], "saved": case["saved"]}
         if actual != expected:
             failures.append(f"{command!r}: {actual} != {expected}")
     assert not failures, "\n".join(failures)

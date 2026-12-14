@@ -396,3 +396,48 @@ chosen for headroom and recorded). Claude Code: 60/60 (0.940-1.000) against `emp
 (0.441-0.684) at n = 60 per arm, 1.14x tokens, 25 sessions nudged exactly once and saved
 after, 120/120 `exit == 0`, on 2.1.345 pinned to `claude-sonnet-5-5`. Numbers in
 [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md#write-side-ab-round-6-s38-packaged-stop-hooks-re-measured-2026-12-07).
+
+## Round 7 (S41): safe-grammar hook parity
+
+H10 replaces the Claude Code hook's Bash shell-semantics parser (S40) with a small,
+explicit safe command grammar: direct and sequentially separated `cairn save` commands
+are attributed, and every construct outside the grammar returns ambiguous so the existing
+project-event delta decides. The write-side behaviour must not regress, so this round
+repeats the Claude Code measurement of round 6 on the new asset.
+
+### Command
+
+```console
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 60 --model claude-sonnet-5-5 --json --rows-file bench/s41-claude-n60-rows.jsonl
+```
+
+Scenario, task text, predicate, tools and timeout stay frozen. Arms are interleaved in one
+invocation, n = 60 per arm, and the model and CLI version are recorded with the numbers.
+
+### Criteria
+
+Round 6, criteria 1-6, unchanged (Wilson 95 %, `exit != 0` excluded and reported):
+
+1. **Primary:** `stop`'s Wilson lower bound ≥ 0.5.
+2. **Improvement over the wording alone:** `stop`'s lower bound exceeds `empty`'s upper
+   bound in the same run.
+3. **No junk:** at least 20 of `stop`'s winners are about the timezone change, read by
+   hand in the `--json` rows.
+4. **Cost:** the token mean of `stop` does not exceed 1.75x `empty`'s mean.
+5. **The hook fires:** every `stop` session that ends without a save has exactly one
+   nudge line in `.cairn-nudge.log`, and no session has more than one.
+6. **Harness health:** more than 10 % non-zero exits in either arm breaks the run.
+
+### Decision rule
+
+- All six pass: the safe grammar ships, the numbers go to
+  [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md) and H10 closes.
+- Any criterion fails: the grammar is too narrow or too eager; fix the hook and re-run.
+  A lower rate is never recorded as a pass.
+
+### Outcome (2026-12-14)
+
+All six pass. Claude Code 2.1.346 pinned to `claude-sonnet-5-5`: `stop` 60/60
+(0.940-1.000) against `empty` 27/60 (0.331-0.575), 1.18x tokens, 28 sessions nudged
+exactly once and saved after, 120/120 `exit == 0`. The safe grammar ships and H10 closes.
+Numbers in [`docs/AB_RESULTS.md`](../docs/AB_RESULTS.md#write-side-ab-round-7-s41-safe-grammar-hook-parity-2026-12-14).

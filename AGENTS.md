@@ -6,7 +6,7 @@
   carries F2 (clock skew documented, `doctor` warns on a save more than 5 minutes ahead,
   `CHANGELOG.md` §4.11) and F9 (the 10-process missing-DB rebuild test, §4.12) on top of
   `0.20.0` with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
-  round through S39 is implemented, the Pi harness is merged, Bash save-attribution
+  round through S41 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
@@ -16,17 +16,21 @@
   phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the
   `PLAN.md` §5 `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
   `hits` itself stays closed. F6 (2026-12-13, `CHANGELOG.md` §4.10) split the Claude Code
-  hook's Bash parser by unit inside the same standalone asset: the largest function went
-  from 372 branches / 867 lines to 54 / 90, and `tests/hook_bash_snapshot.json` (149
-  commands) plus `tests/test_hook_structure.py` keep it from growing back. The release
-  history lives in `CHANGELOG.md`; the
-  open follow-up work, the risks and the conditions that reopen an item live in
+  hook's Bash parser by unit inside the same standalone asset. S41/H10 (2026-12-14,
+  `CHANGELOG.md` §4.14) replaced that state machine with a small safe command grammar:
+  direct `cairn save` commands separated by `;`/newline are attributed, everything else is
+  ambiguous and falls back to the project-event delta. The file went from 2124 to 783
+  lines (30 functions); `tests/hook_bash_snapshot.json` (version 2, 149 commands) plus
+  `tests/test_hook_structure.py` keep it from growing back. Round 7 passed all six
+  criteria at n = 60 per arm: `stop` 60/60 against `empty` 27/60, 1.18x tokens, 28
+  sessions nudged once, 120/120 `exit == 0`. The release history lives in `CHANGELOG.md`;
+  the closed follow-up work, the risks and the conditions that reopen an item live in
   `PLAN.md` §5, §6 and §8; this file carries the current contract only, never a
   restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (1076 cases: 1061 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (893 cases: 878 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
@@ -39,11 +43,11 @@
   harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval
   (each case in a worktree of a per-run clone) and its real-store and real-repo damage
   gates, and direct Claude Code hook parsing/attribution/state
-  tests, including Bash abbreviations, quoted and escaped `--personal`, comments,
-  redirections, line continuations, expansions, command substitution, arithmetic,
-  control structures, nested shells, `builtin`/`command`/`eval`, `CAIRN_DIR`,
-  `errexit` state, subshell/brace groups, repeated negation, `lastpipe`, conditional
-  saves, and saves after `cd`, plus the README command table pinned to the CLI parser, the
+  tests for the safe Bash grammar: quoted and escaped `--personal`, comments,
+  redirections, line continuations, `builtin`/`command`, command-local `CAIRN_DIR`,
+  bounded substitutions, ambiguous shell constructs (operators, control flow, nested
+  shells, `eval`, `uv`/`pipx`, expansions, malformed quoting) and the project-delta
+  fallback, plus the README command table pinned to the CLI parser, the
   Bash parser snapshot of the hook and its per-function size ceiling.
 - **The 2026-11-21 audit is closed (2026-11-22):** every finding in `CHANGELOG.md` §4.2 has a fix
   and a test (the config BOM fix brought it to 459).
@@ -299,32 +303,26 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   MCP block in `.pi/mcp.json`; the hook ships only after round 5 measures it, so
   `bench/ab_write.py --harness pi` runs without installing anything into the user's
   config.
-- **Claude Code Bash attribution:** the hook never executes transcript commands. Its
-  tri-state parser ignores comments, preserves `>&`/`&>` and `|&`, removes unquoted
-  line continuations, recognizes escaped options, simple groups, `bash -c`/`sh -c`
-  (including `.exe`, `--rcfile` and `-s`), `builtin`/`command`/literal `eval`, persistent
-  versus command-local `CAIRN_DIR` (project data is `<repo>/.cairn`; conditional,
-  subshell, pipeline and background assignments do not leak), `+=`, `declare`/`typeset`,
-  `printf -v` (including attached targets and nameref chains), shell-only versus exported
-  values, arrays, retained export values, integer declarations, `readonly` failures and
-  temporary attribute persistence, save-bearing substitutions, unconditional `exit`,
-  `pushd`/`popd`, and `errexit`
-  termination. Literal `eval` propagates immutable shell state, accepts `--` and
-  `command -p`, and has a recursion bound. Adjacent quote
-  fragments, unquoted brace/glob expansion, plausible save substitutions, arithmetic,
-  shell control flow, conditional saves, and project saves after a prior `cd` remain
-  ambiguous. The project-event delta is the fallback; a recognized definite
-  personal or unreachable save still nudges. Known attribution gaps are tracked in
-  `docs/features/bash-save-attribution.md`. The installed asset stays one standalone file so
-  `setup` and the package copy identical bytes; its size is a deliberate exception to
-  the 800-line soft ceiling. Since F6 the parser is split by unit **inside that file**
-  (`_Loop`, `_Command`, `_CairnFacts`/`_uv_facts`, `_apply_cairn_scope`, `_apply_uv_scope`,
-  `_apply_control_flow`, `_resolve_save`, `_arbitrate`, `_finish_statement`,
-  `_finish_pipeline`, `_verdict`; the map is in `docs/features/hook-bash-parser.md`): treat
-  a function over 60 branches or 160 lines as a defect, because `tests/test_hook_structure.py`
-  fails there. `tests/hook_bash_snapshot.json` records 149 commands with the tokenizer output
-  and the full `_BashState`; a refactor compares against it and never regenerates it to get
-  green.
+- **Claude Code Bash attribution (S41/H10):** the hook never executes transcript
+  commands. The tri-state result is `True` (project save), `False` (definite personal save
+  or non-cairn command) or `None` (ambiguous). The tokenizer keeps comments, preserves
+  `>&`/`&>`/`|&` and redirections, removes unquoted line continuations, rejects quote
+  adjacency/heredocs/arithmetic/malformed quoting, and joins command substitutions.
+  The safe grammar attributes direct `cairn save` commands separated by `;` or newline,
+  strips `builtin`/`command` prefixes, honors quoted/escaped `--personal`/`--pers`,
+  compares a command-local `CAIRN_DIR` with `<repo>/.cairn`, and recurses through
+  substitutions with `MAX_PARSE_DEPTH` (`32`) bound. Pipelines, `&&`/`||`/`&`, subshells,
+  brace groups, control words, shell builtins and mutators, `eval`, nested shells,
+  `uv`/`pipx`, command wrappers (`env`/`xargs`), expansions in command/options, and any
+  uncertain scope return `None`, so the project-event delta decides; definite personal
+  saves still nudge. Known limits are in `docs/features/bash-save-attribution.md`; the
+  unit map is in `docs/features/hook-bash-parser.md`. The installed asset stays one
+  standalone file so `setup` and the package copy identical bytes; its 783 lines are a
+  deliberate exception to the 800-line soft ceiling. Treat a function over 60 branches or
+  160 lines as a defect, because `tests/test_hook_structure.py` fails there.
+  `tests/hook_bash_snapshot.json` (version 2) records 149 commands with the tokenizer
+  output and `_bash_save` only; a grammar change regenerates it deliberately and never to
+  get green without characterization tests.
 - **Export:** `cairn export` is a snapshot of active memories grouped by kind, plus the
   last N recaps only when `--sessions N` is given. No stale marks: that would hash every
   anchor and turn a copy into `check`. It must stay byte-identical across runs.

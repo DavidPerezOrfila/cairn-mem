@@ -445,3 +445,42 @@ S38 is closed. Both packaged `Stop` hooks are re-verified against the text S32 s
 (`claude-sonnet-5-5`, 2.1.345), all six criteria in each run. The 30/30 claims of rounds 3
 and 4 hold for the packaged hooks, so the risk row "The agent does not save memories" stays
 closed.
+
+# Write-side A/B, round 7 (S41): safe-grammar hook parity (2026-12-14)
+
+Parity check of the safe Bash grammar in the installed Claude Code hook against round 6.
+The protocol is "Round 7" in [`bench/ab_write_protocol.md`](../bench/ab_write_protocol.md),
+written before the run. Claude Code 2.1.346 (`claude-sonnet-5-5` pinned with `--model`),
+n = 60 per arm, arms interleaved in one invocation.
+
+```console
+python bench/ab_write.py --harness claude-code --arms empty,stop --reps 60 \
+  --model claude-sonnet-5-5 --json --rows-file bench/s41-claude-n60-rows.jsonl
+```
+
+| Arm | Saved | Wilson 95 % | Tokens (mean) | Turns (mean) | Sessions nudged |
+| --- | ----- | ----------- | ------------- | ------------ | --------------- |
+| `empty` | 27/60 | 0.331-0.575 | 276,130 | 10.3 | 0 |
+| `stop` | 60/60 | 0.940-1.000 | 325,587 | 11.8 | 28 |
+
+Criteria 1-6 applied to the run:
+
+| # | Criterion | Result |
+| --- | --------- | ------ |
+| 1 | `stop` lower bound >= 0.5 | PASS (0.940) |
+| 2 | `stop` lower > control upper | PASS (0.940 > 0.575) |
+| 3 | No junk (>= 20 winners) | PASS (60/60 stop winners carry the timezone reason; every row saved one decision) |
+| 4 | Cost <= 1.75x | PASS (1.18x) |
+| 5 | One nudge per unsaved `stop` session | PASS (28 sessions nudged exactly once and saved after; no session got more than one) |
+| 6 | Harness health | PASS (120/120 `exit == 0`) |
+
+All six pass. Nine stop saves carry the `C:/Program Files/Git/` shell path artifact (2 in
+`title`, 8 in `body`, 1 in both); body and `why` still describe the timezone change. The
+control is 27/60 against 34/60 in round 6 on the same model and this pinned run keeps
+`stop` at 60/60, so the safe grammar holds the measured hook behaviour. S41/H10 closes.
+
+## What this means
+
+The safe grammar remains within the measured parity of the packaged hook: Claude Code
+60/60 against 27/60 (all six criteria, n = 60, 2.1.346), and the write-side risk row stays
+closed.
