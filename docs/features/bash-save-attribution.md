@@ -54,4 +54,5 @@ todo lo demás al delta de eventos del proyecto.
   (0.940-1.000) against `empty` 27/60 (0.331-0.575), 1.18x tokens, 28 sessions nudged
   once and saved after, 120/120 `exit == 0`, all six criteria pass. The result and
   evidence are recorded in [`docs/AB_RESULTS.md`](../AB_RESULTS.md),
-  `docs/features/s41-hook-safe-grammar.md` and the S41 commit.
+  `docs/features/s41-hook-safe-grammar.md` and the S41 commit. Read-only Opus review of
+  the safe-grammar core (post-merge, 2026-12-15): APPROVE, HIGH: NONE, MEDIUM: NONE.
