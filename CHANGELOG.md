@@ -720,3 +720,11 @@ measurement closes it with a test instead of a lock.
   (WAL, `busy_timeout` 30 s) and the last `meta` fingerprint wins, so a lost race costs a
   surplus rebuild, never a divergent index. No lock was added because nothing reproduced.
 - [x] Evidence in [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md).
+
+### 4.13 S40: stale Bash-attribution acceptance boxes (2026-12-14)
+
+Two criteria in [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md)
+were still unchecked although the behavior and its tests already shipped: quoted
+`--personal`/`--pers` never satisfy a project session, and expansions, nested shells,
+subshells and conditional saves stay conservative. Docs-only fix; H10 stays the only item
+in `PLAN.md` §8.

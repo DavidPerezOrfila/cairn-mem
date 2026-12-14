@@ -294,3 +294,10 @@ touch attribution semantics; F6 already took the review-risk win. Not pending: t
 `xfail` gaps in the secrets corpus and the ambiguity list in
 [`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) are
 documented limits that carry their own reopen condition.
+
+S40 (2026-12-14) corrected the two acceptance boxes in
+[`docs/features/bash-save-attribution.md`](docs/features/bash-save-attribution.md) that were
+still unchecked: quoted/abbreviated `--personal` and conservative attribution of expansions,
+nested shells, subshells and conditional saves were already implemented and covered by
+`tests/test_claude_hook.py` (173 focused tests green). No behavior changed; H10 remains the
+only pending slice.

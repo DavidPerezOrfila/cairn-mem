@@ -27,11 +27,11 @@ semantics differ from the transcript tokenization.
 
 ## Acceptance criteria
 
-- [ ] Quoted `--personal` and `--pers` never satisfy a project session.
+- [x] Quoted `--personal` and `--pers` never satisfy a project session.
 - [x] Comments and redirections do not flip the detected save scope.
 - [x] `CAIRN_DIR` targets `<repo>/.cairn`; conditional, subshell, pipeline, and
   background assignments do not leak persistent scope.
-- [ ] Expansions, nested shells, subshells, and conditional saves are attributed
+- [x] Expansions, nested shells, subshells, and conditional saves are attributed
   conservatively instead of producing a false project save.
 - [x] Saves after `cd` do not count as direct project attribution.
 - [x] A project event still suppresses the nudge through the fallback.
