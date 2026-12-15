@@ -650,6 +650,32 @@ def test_mcp_without_init_returns_tool_error(in_tmp):
     assert "cairn init" in text(response)
 
 
+def test_tool_limit_defaults_match_descriptions():
+    server = Server()
+    listed = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    descriptions = {
+        tool["name"]: tool["inputSchema"]["properties"]["limit"]["description"]
+        for tool in listed["result"]["tools"]
+        if "limit" in tool["inputSchema"]["properties"]
+    }
+    for i in range(7):
+        call(
+            server,
+            "save",
+            kind="fact",
+            topic=f"test/{i}",
+            title=f"shared fact {i}",
+            body="term",
+        )
+    for i in range(21):
+        call(server, "save_session", summary=f"session {i}")
+    cases = (("search", {"query": "shared"}), ("session_list", {}))
+    for name, arguments in cases:
+        default = int(descriptions[name].split("default ", 1)[1].rstrip("."))
+        rows = json.loads(text(call(server, name, **arguments)))
+        assert len(rows) == default
+
+
 def test_search_filters_by_kind_and_marks_partial_rows():
     server = Server()
     decision = text(

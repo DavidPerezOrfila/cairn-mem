@@ -100,7 +100,7 @@ TOOLS = [
             "properties": {
                 "query": {"type": "string", "description": "Free text; operators are stripped."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 20,
-                          "description": "Rows returned; default 10."},
+                          "description": "Rows returned; default 5."},
                 "kind": {"type": "string", "enum": list(KINDS),
                          "description": "Restrict to one kind."},
                 "topic": {"type": "string", "maxLength": 100,
@@ -195,7 +195,7 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "limit": {"type": "integer", "minimum": 1, "maximum": 50,
-                          "description": "Rows returned; default 10."},
+                          "description": "Rows returned; default 20."},
                 "scope": {"type": "string", "enum": ["project", "personal"],
                           "description": "Defaults to the current project."},
             },
