@@ -275,14 +275,14 @@ TDD: red test, minimal change, gate, measure, and update PLAN.md and AGENTS.md i
 the same commit.
 ```
 
-## 8. Pending work (closed 2026-12-14)
+## 8. Pending work
 
 The audit [`docs/audit-2026-12-03.md`](docs/audit-2026-12-03.md) closed F1, F2, F3, F4, F5,
 F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13, and
 `0.20.1` shipped F2 (clock skew documented, `doctor` warns on a save more than 5 minutes
 ahead) and F9 (the multi-process missing-DB rebuild stress test,
 [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md)) on
-2026-12-14. Nothing is pending.
+2026-12-14. Nothing from that audit or the closed backlog is pending.
 
 S41/H10 closed on 2026-12-14: the Claude Code hook's Bash shell-semantics parser (2124 lines,
 64 functions) was replaced by a small safe command grammar (783 lines, 30 functions) with
@@ -300,3 +300,36 @@ S40 (2026-12-14) corrected the two acceptance boxes in
 still unchecked: quoted/abbreviated `--personal` and conservative attribution of expansions,
 nested shells, subshells and conditional saves were already implemented and covered by
 `tests/test_claude_hook.py` (173 focused tests green). No behavior changed.
+
+### Pending slices (2026-12-16)
+
+From the 2026-12-16 weak-point review. Slice S42 (local slice S1) already merged as
+PR #146: MCP schema limit defaults now match the handlers (`search` 5, `session_list` 20),
+with a behavior test against drift. The remaining slices are pending and each keeps the
+repo gate (`pytest -q`, coverage, ruff, mypy, `git diff --check`), TDD first, review
+before commit and the protected `main` PR flow.
+
+- [ ] **S43 (plan S2) — Injection detector articles and singular.**
+  `INJECTION_PATTERNS` in `src/cairn_mem/store.py` rejects English formulations with
+  articles (`ignore the previous instructions`) and Spanish singular/plural forms
+  (`ignora la instrucción previa`), without widening accepted prose. Tests in
+  `tests/test_s20.py`; security review required. Acceptance: the new red cases fail
+  before and pass after; existing accepted corpus stays green.
+- [ ] **S44 (plan S3) — `doctor` diagnoses missing Claude Code hook targets.**
+  `doctor.py` checks the configured `.claude/settings.json` hook command and script path
+  and reports a warning with remediation when either is missing; tests in
+  `tests/test_doctor.py`; security review required. The `setup.py` interpreter pin
+  (`sys.executable`) stays unchanged until a separate decision.
+- [ ] **S45 (plan S4) — Measure `search --stale`, optimize only if needed.**
+  Add a `--stale` variant to `bench/bench_cli.py` at 10k records. If p95 exceeds the
+  350 ms SLO, move the parallel anchor prewarm from `render.py` to `anchor.py` and reuse
+  it in `Store.search`, with parity tests; if p95 passes, leave runtime code untouched.
+  Record the measured numbers in `docs/BENCHMARKS.md`.
+- [ ] **S46 (plan S5) — `doctor` reports every failure, not only the first.**
+  Accumulate invalid event lines and secret hits in `events.jsonl` and `sessions.jsonl`,
+  emit one `fail`/`warn` with a count and the first few locations, keep exit code 1 on
+  `fail`, and cover multiple-failure cases in `tests/test_doctor.py`.
+- [ ] **S47 (plan S6, docs-only, optional) — Document structural limits.**
+  Record the coarse-filesystem `(size, mtime_ns)` fingerprint limitation and the
+  O(events.jsonl size) full-prefix sha1 on every save in `docs/DESIGN.md` and `PLAN.md`
+  §6, each with its reopen condition; no runtime change.
