@@ -309,12 +309,13 @@ with a behavior test against drift. The remaining slices are pending and each ke
 repo gate (`pytest -q`, coverage, ruff, mypy, `git diff --check`), TDD first, review
 before commit and the protected `main` PR flow.
 
-- [ ] **S43 (plan S2) — Injection detector articles and singular.**
+- [x] **S43 (plan S2) — Injection detector articles and singular.** Closed 2026-12-16.
   `INJECTION_PATTERNS` in `src/cairn_mem/store.py` rejects English formulations with
   articles (`ignore the previous instructions`) and Spanish singular/plural forms
   (`ignora la instrucción previa`), without widening accepted prose. Tests in
   `tests/test_s20.py`; security review required. Acceptance: the new red cases fail
-  before and pass after; existing accepted corpus stays green.
+  before and pass after; existing accepted corpus stays green. Evidence in
+  [`docs/features/s43-injection-articles.md`](docs/features/s43-injection-articles.md).
 - [ ] **S44 (plan S3) — `doctor` diagnoses missing Claude Code hook targets.**
   `doctor.py` checks the configured `.claude/settings.json` hook command and script path
   and reports a warning with remediation when either is missing; tests in

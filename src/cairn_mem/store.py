@@ -94,10 +94,14 @@ SECRET_PATTERNS = (
 # instrucción guardada ahí es inyección, no conocimiento.
 INJECTION_PATTERNS = (
     re.compile(r"(?i)\b(?:curl|wget)\b[^\n]{0,200}\|\s*(?:ba|z|da|fi)?sh\b"),
-    re.compile(r"(?i)\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\b"),
     re.compile(
-        r"(?i)\bignora\s+(?:las\s+|todas\s+las\s+)?"
-        r"(?:instrucciones|indicaciones|reglas)\s+(?:anteriores|previas|de\s+arriba)\b"
+        r"(?i)\bignore\s+(?:all\s+|any\s+)?(?:the\s+)?"
+        r"(?:previous|prior|above)\b"
+    ),
+    re.compile(
+        r"(?i)\bignora\s+(?:(?:todas?\s+)?(?:la|las)\s+)?"
+        r"(?:instrucci[oó]n(?:es)?|indicaci[oó]n(?:es)?|reglas?)\s+"
+        r"(?:anterior(?:es)?|previa(?:s)?|de\s+arriba)\b"
     ),
 )
 
