@@ -470,6 +470,25 @@ lo resuelve sin cambio de esquema ni rebuild; las formas pegadas (`s6.1`,
 Sin regresión: `bench/paraphrase.jsonl` overall Hit@3 1.00, R@5 1.00, MRR 0.98 y
 `bench/retrieval.jsonl` 0.97 / 1.00 / 0.96, iguales a sus baselines de S22.
 
+## S45: `search --stale` a 10k (2026-12-16)
+
+`python bench/bench_cli.py --stale --reps 20 --json` con 10 KB de ancla fresca en el
+10 % de las memorias (1.000 anclas a 10k, el peor caso del barrido). En esta máquina
+el arranque de Python ya domina: `python -c pass` mínimo 334,5 ms y
+`python -m cairn_mem.cli --help` mínimo 858,0 ms, así que los SLO end-to-end fallan
+por entorno (como en S15); la búsqueda interna sin `--stale` sigue en 16,7 ms p95.
+
+| Registros | stale e2e p50 / p95 | stale interno p50 / p95 | search interno p95 |
+|---|---|---|---|
+| 1.000 | 1022.6 / 1169.0 ms | 93.6 / 111.1 ms | 10.8 ms |
+| 10.000 | 2027.8 / 2224.9 ms | 922.4 / 1316.2 ms | 16.7 ms |
+
+El prewarm paralelo de `render.py` se movió a `anchor.prewarm` y lo comparten el
+render y `Store.search(stale=True)`. En proceso, 10k con 1.000 anclas, 10 reps:
+serial p50 1325.6 ms (mín 1180.1) → prewarm p50 1178.0 ms (mín 1073.3); el disco
+de esta máquina (escaneo por fichero) limita la ganancia. Sin caché entre comandos:
+el hash solo vale para ese barrido.
+
 ## Cobertura del test suite (2026-11-28)
 
 Medición con `python -m pytest --cov=src --cov-report=term-missing -q` y

@@ -59,6 +59,18 @@ def test_cli_bench_exits_1_when_the_slo_fails(monkeypatch, tmp_path):
     assert created and not list(tmp_path.iterdir())
 
 
+def test_cli_bench_stale_variant_measures_stale_search(monkeypatch, tmp_path):
+    module = _module("bench_cli")
+    created = _track_tempdirs(monkeypatch, tmp_path)
+    monkeypatch.setattr(module, "SIZES", (10,))
+    monkeypatch.setattr(module, "SEARCH_SLO_MS", 10**9)
+    monkeypatch.setattr(module, "SAVE_SLO_MS", 10**9)
+    assert module.main(["--reps", "1", "--stale"]) == 0
+    monkeypatch.setattr(module, "SEARCH_SLO_MS", 0)
+    assert module.main(["--reps", "1", "--stale", "--json"]) == 1
+    assert created and not list(tmp_path.iterdir())
+
+
 def test_mcp_bench_exits_1_when_the_slo_fails(monkeypatch, tmp_path):
     module = _module("bench_mcp")
     created = _track_tempdirs(monkeypatch, tmp_path)
