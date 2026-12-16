@@ -30,7 +30,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (915 cases: 900 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (918 cases: 903 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
@@ -274,7 +274,10 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   It parses `events.jsonl` with `parse_event` (line-numbered failures), re-runs
   `reject_secrets` on every `save` (title/body/why/source/topic/keywords/anchor_path) and on
   every `sessions.jsonl` recap (S20: a stored secret is `fail`/`secrets`, the gate before
-  `--share`), warns (`warn`/`events`) when a stored save's `ts` is more than 5 minutes ahead
+  `--share`). Since S46 it does not stop at the first failure: it accumulates every invalid
+  event line into `fail`/`events` and every secret hit across both JSONLs into one
+  `fail`/`secrets`, each with the total count and the first 3 locations plus `...`. It warns
+  (`warn`/`events`) when a stored save's `ts` is more than 5 minutes ahead
   of the local clock (F2 clock skew: it sorts last and blocks its `topic_key`), warns
   (`warn`/`hook`) when a configured `.claude/settings.json` cairn hook entry's `command`
   or `cairn_stop.py` script target is missing (S44: never executed, remediation

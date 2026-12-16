@@ -28,10 +28,17 @@ from cairn_mem.store import (
 MAX_L0 = 3000
 # Un `ts` muy por delante del reloj local no se debe a una MCP lenta (S39).
 CLOCK_SKEW_NS = 5 * 60 * 1_000_000_000
+MAX_DETAIL_ITEMS = 3
 
 
 def _check(status: str, name: str, detail: str) -> dict:
     return {"status": status, "check": name, "detail": detail}
+
+
+def _locations(items: list[str]) -> str:
+    """Primeras ubicaciones de una lista de fallos; el resto se elide."""
+    shown = "; ".join(items[:MAX_DETAIL_ITEMS])
+    return f"{shown}; ..." if len(items) > MAX_DETAIL_ITEMS else shown
 
 
 def _python() -> dict:
@@ -280,7 +287,7 @@ def _gitignore(root: Path) -> dict:
     )
 
 
-def _events(root: Path) -> dict:
+def _events(root: Path, secrets: list[str]) -> dict:
     path = root / "events.jsonl"
     if not path.exists():
         return _check(
@@ -302,6 +309,7 @@ def _events(root: Path) -> dict:
     torn_tail = bool(raw) and not raw.endswith(b"\n")
     count = 0
     newest = 0
+    invalid: list[str] = []
     for number, line in enumerate(lines):
         if not line.strip():
             continue
@@ -310,7 +318,8 @@ def _events(root: Path) -> dict:
         except ValueError as error:
             if number == last and torn_tail:
                 continue  # misma tolerancia que el rebuild
-            return _check("fail", "events", str(error))
+            invalid.append(str(error))
+            continue
         if event["op"] == "save":
             newest = max(newest, int(event.get("ts", 0)))
             # S20: puerta antes de --share. El detector de escritura no ve lo que
@@ -326,15 +335,25 @@ def _events(root: Path) -> dict:
                     event.get("anchor_path"),
                 )
             except ValueError as error:
-                return _check(
-                    "fail",
-                    "secrets",
+                secrets.append(
                     t(
                         f"events.jsonl line {number + 1} ({event['id']}): {error}",
                         f"events.jsonl línea {number + 1} ({event['id']}): {error}",
-                    ),
+                    )
                 )
         count += 1
+    if invalid:
+        total = len(invalid)
+        return _check(
+            "fail",
+            "events",
+            t(
+                f"{total} invalid line{'s' if total != 1 else ''}: "
+                f"{_locations(invalid)}",
+                f"{total} línea{'s' if total != 1 else ''} "
+                f"inválida{'s' if total != 1 else ''}: {_locations(invalid)}",
+            ),
+        )
     ahead = newest - time.time_ns()
     if ahead > CLOCK_SKEW_NS:
         # El orden es (ts, línea): este save va al final y bloquea el supersede de
@@ -353,7 +372,7 @@ def _events(root: Path) -> dict:
     return _check("ok", "events", t(f"{count} events", f"{count} eventos"))
 
 
-def _sessions(root: Path) -> dict:
+def _sessions(root: Path, secrets: list[str]) -> dict:
     sessions = Sessions(str(root))
     if not sessions.path.exists():
         return _check(
@@ -375,11 +394,7 @@ def _sessions(root: Path) -> dict:
         try:
             reject_secrets(record["summary"])
         except ValueError as error:
-            return _check(
-                "fail",
-                "secrets",
-                f"sessions.jsonl {record['id']}: {error}",
-            )
+            secrets.append(f"sessions.jsonl {record['id']}: {error}")
     return _check(
         "ok", "sessions", t(f"{len(records)} recaps", f"{len(records)} recaps")
     )
@@ -486,8 +501,23 @@ def run(root: Path | None, personal: bool = False) -> list[dict]:
     checks.append(_check("ok", "store", str(root)))
     checks.append(_claude_hook(root, personal))
     checks.append(_gitignore(root))
-    checks.append(_events(root))
-    checks.append(_sessions(root))
+    secrets: list[str] = []
+    checks.append(_events(root, secrets))
+    checks.append(_sessions(root, secrets))
+    if secrets:
+        total = len(secrets)
+        checks.append(
+            _check(
+                "fail",
+                "secrets",
+                t(
+                    f"{total} secret hit{'s' if total != 1 else ''}: "
+                    f"{_locations(secrets)}",
+                    f"{total} secreto{'s' if total != 1 else ''}: "
+                    f"{_locations(secrets)}",
+                ),
+            )
+        )
     checks.append(_db(root))
     try:
         store = Store(str(root))
