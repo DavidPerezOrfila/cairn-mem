@@ -12,7 +12,7 @@ import unicodedata
 from itertools import zip_longest
 from pathlib import Path
 
-from cairn_mem.anchor import is_stale
+from cairn_mem.anchor import is_stale, prewarm
 from cairn_mem.jsonl import _LOCK, _lock, _open_lock, _unlock, append_jsonl, append_lock
 from cairn_mem.render import KIND_PRIORITY, MAX_TOPIC, _line, render_l0
 
@@ -892,9 +892,14 @@ class Store:
             rows = self._search(self._match(terms, "OR"), sql_limit, kind, topic, stale)
             partial = bool(rows)
         root = self.root.parent
+        # Con --stale se recorre el ranking entero: hashear en paralelo evita
+        # que el coste crezca en serie con el número de anclas.
+        hashes = prewarm(rows, root) if stale else {}
         rows_kept = []
         for row in rows:
-            row["stale"] = is_stale(row["anchor_path"], row["anchor_hash"], root)
+            row["stale"] = is_stale(
+                row["anchor_path"], row["anchor_hash"], root, cache=hashes
+            )
             if stale and not row["stale"]:
                 continue
             if not row["source"]:

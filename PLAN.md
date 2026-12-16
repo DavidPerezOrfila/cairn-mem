@@ -322,11 +322,11 @@ before commit and the protected `main` PR flow.
   `tests/test_doctor.py`; security review required. The `setup.py` interpreter pin
   (`sys.executable`) stays unchanged until a separate decision. Evidence in
   [`docs/features/s44-doctor-hook-targets.md`](docs/features/s44-doctor-hook-targets.md).
-- [ ] **S45 (plan S4) — Measure `search --stale`, optimize only if needed.**
-  Add a `--stale` variant to `bench/bench_cli.py` at 10k records. If p95 exceeds the
-  350 ms SLO, move the parallel anchor prewarm from `render.py` to `anchor.py` and reuse
-  it in `Store.search`, with parity tests; if p95 passes, leave runtime code untouched.
-  Record the measured numbers in `docs/BENCHMARKS.md`.
+- [x] **S45 (plan S4) — Measure `search --stale`, optimize only if needed.** Closed
+  2026-12-16. `bench/bench_cli.py --stale` measures the stale variant; the parallel anchor
+  prewarm moved from `render.py` to `anchor.prewarm` and `Store.search(stale=True)` reuses
+  it, with parity tests in `tests/test_anchor.py`. Numbers in `docs/BENCHMARKS.md` and
+  [`docs/features/s45-search-stale-bench.md`](docs/features/s45-search-stale-bench.md).
 - [ ] **S46 (plan S5) — `doctor` reports every failure, not only the first.**
   Accumulate invalid event lines and secret hits in `events.jsonl` and `sessions.jsonl`,
   emit one `fail`/`warn` with a count and the first few locations, keep exit code 1 on

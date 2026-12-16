@@ -1,9 +1,11 @@
 """Anclas de fichero: hash estable entre SO y stale calculado al leer."""
 
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 MAX_HASH_BYTES = 2 * 1024 * 1024
+HASH_WORKERS = 8
 
 
 def resolve_anchor(path: str, project_root) -> tuple[str, str]:
@@ -51,6 +53,34 @@ def _cached_hash(path: Path, stat, cache) -> str:
     if cache is not None:
         cache[key] = (stat.st_size, stat.st_mtime_ns, digest)
     return digest
+
+
+def prewarm(rows: list[dict], project_root) -> dict:
+    """Hashea en paralelo los anclas de las filas, una vez por fichero.
+
+    Un render con decenas de anclas grandes dominaba el coste de `save`; en
+    `search --stale` el barrido del ranking sin LIMIT repite el mismo coste. No
+    se guarda entre comandos: el hash solo vale para esta operación (ver
+    `_cached_hash`).
+    """
+    root = Path(project_root)
+    paths = sorted(
+        {str(root / row["anchor_path"]) for row in rows if row["anchor_path"]}
+    )
+    if len(paths) < 2:
+        return {}
+
+    def load(key: str):
+        try:
+            stat = Path(key).stat()
+            if stat.st_size > MAX_HASH_BYTES:
+                return None
+            return key, (stat.st_size, stat.st_mtime_ns, file_hash(key))
+        except OSError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=min(HASH_WORKERS, len(paths))) as pool:
+        return dict(entry for entry in pool.map(load, paths) if entry)
 
 
 def is_stale(

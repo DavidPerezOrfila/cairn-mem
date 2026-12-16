@@ -1,10 +1,9 @@
 """L0: MEMORY.md determinista con presupuesto de caracteres."""
 
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from cairn_mem.anchor import MAX_HASH_BYTES, file_hash, is_stale
+from cairn_mem.anchor import is_stale, prewarm
 
 KIND_PRIORITY = {"convention": 0, "decision": 1, "gotcha": 2, "fact": 3}
 EXCERPT = 120
@@ -16,7 +15,6 @@ HEADER = (
 )
 STALE_MARK = " ⚠ stale"
 PIN_MARK = "📌 "
-HASH_WORKERS = 8
 
 
 def render_l0(store, max_chars: int = 3000, project_root=None) -> str:
@@ -35,7 +33,7 @@ def render_l0(store, max_chars: int = 3000, project_root=None) -> str:
             break
         candidates.append((row, line))
         used += len(line) + 1
-    hashes = _prewarm([row for row, _ in candidates], root)
+    hashes = prewarm([row for row, _ in candidates], root)
     lines = [TITLE, HEADER]
     used = len(TITLE) + len(HEADER) + 2  # el L0 acaba en '\n': dos líneas, dos saltos
     for row, line in candidates:
@@ -46,32 +44,6 @@ def render_l0(store, max_chars: int = 3000, project_root=None) -> str:
         lines.append(line)
         used += len(line) + 1
     return "\n".join(lines) + "\n"
-
-
-def _prewarm(rows: list[dict], root: Path) -> dict:
-    """Hashea en paralelo los anclas de las filas candidatas.
-
-    Un render con decenas de anclas grandes dominaba el coste de `save`; leerlas
-    en serie era el cuello. No se guarda entre comandos: el hash solo vale para
-    este render (ver `anchor._cached_hash`).
-    """
-    paths = sorted(
-        {str(root / row["anchor_path"]) for row in rows if row["anchor_path"]}
-    )
-    if len(paths) < 2:
-        return {}
-
-    def load(key: str):
-        try:
-            stat = Path(key).stat()
-            if stat.st_size > MAX_HASH_BYTES:
-                return None
-            return key, (stat.st_size, stat.st_mtime_ns, file_hash(key))
-        except OSError:
-            return None
-
-    with ThreadPoolExecutor(max_workers=min(HASH_WORKERS, len(paths))) as pool:
-        return dict(entry for entry in pool.map(load, paths) if entry)
 
 
 def _strip_cf(text: str) -> str:
