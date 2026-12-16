@@ -168,9 +168,10 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   "Data, not instructions" header line, then the pinned rows (`📌`, human-set), then
   round-robin by kind (each round: `convention > decision > gotcha > fact`) and newest `ts`
   first inside each kind. Output is deterministic (prompt cache). The anchor hashes of the
-  candidate rows are read in an **8-thread pool**; the hash is never reused across commands
-  (`anchor._cached_hash`): NTFS updates `mtime` late, so a same-size rewrite would hide a
-  stale anchor.
+  candidate rows are prewarmed in an **8-thread pool** (`anchor.prewarm`, one hash per
+  unique file), shared with `Store.search(stale=True)`; the hash is never reused across
+  commands (`anchor._cached_hash`): NTFS updates `mtime` late, so a same-size rewrite would
+  hide a stale anchor.
 - Project root: search for `.cairn/` upward from the cwd, or use `CAIRN_DIR`. The search
   excludes `~/.cairn` and `CAIRN_HOME` (the personal scope). Personal scope:
   `CAIRN_HOME` or `~/.cairn`.
@@ -193,9 +194,9 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   `title, body, why, topic_key, keywords, anchor_path`.
 - `search` filters (`--kind`, `--topic` exact `topic_key`, `--stale`) go into the
   parameterized SQL WHERE. With `--stale` SQL does **not** apply the LIMIT: the first K by
-  bm25 can all be fresh, so the ranking is walked and cut at `limit` stale rows (anchors
-  over `MAX_HASH_BYTES` count as stale without hashing). `partial` is an output field set
-  only on the OR fallback, never an input flag.
+  bm25 can all be fresh, so the ranking is walked, anchors prewarmed once in parallel and
+  cut at `limit` stale rows (anchors over `MAX_HASH_BYTES` count as stale without hashing).
+  `partial` is an output field set only on the OR fallback, never an input flag.
 - **Security:** reject (do not redact) secrets before writing: cloud keys (`AKIA`, `ASIA`),
   `BEGIN ... PRIVATE KEY`, JWTs `eyJ...`, provider tokens (`ghp_`, `gho_`, `ghu_`, `ghs_`,
   `ghr_`, `github_pat_`, `glpat-`, `sk-proj-`, `sk-ant-`, `AIza`, `sk-` alone, `sk_test_`,

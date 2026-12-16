@@ -43,7 +43,7 @@ def _seed(root: Path, count: int, with_anchors: bool = False) -> None:
             # Anclas frescas compartidas (muchas memorias apuntan al mismo
             # fichero): --stale recorre todo el ranking sin cortar en limit y,
             # sin prewarm, relee el mismo ancla una vez por memoria.
-            name = f"ancla_{i % ANCHOR_FILES}.txt"
+            name = f"ancla_{(i // 10) % ANCHOR_FILES}.txt"
             path = root.parent / name
             if not path.exists():
                 data = (f"linea {i}\n" * (ANCHOR_BYTES // 9 + 1))[:ANCHOR_BYTES]

@@ -472,22 +472,22 @@ Sin regresión: `bench/paraphrase.jsonl` overall Hit@3 1.00, R@5 1.00, MRR 0.98 
 
 ## S45: `search --stale` a 10k (2026-12-16)
 
-`python bench/bench_cli.py --stale --reps 20 --json` con 10 KB de ancla fresca en el
-10 % de las memorias (1.000 anclas a 10k, el peor caso del barrido). En esta máquina
-el arranque de Python ya domina: `python -c pass` mínimo 334,5 ms y
-`python -m cairn_mem.cli --help` mínimo 858,0 ms, así que los SLO end-to-end fallan
-por entorno (como en S15); la búsqueda interna sin `--stale` sigue en 16,7 ms p95.
+`python bench/bench_cli.py --stale --reps 20 --json` con anclas frescas de 10 KB en
+el 10 % de las memorias (`oauth`), compartidas en 8 ficheros (1.000 anclas a 10k,
+125 memorias por fichero). En esta máquina el arranque de Python ya domina:
+`python -c pass` p50 152,8 ms (mín 136,9; línea base 72 ms) y
+`python -m cairn_mem.cli --help` p50 487,2 ms, así que los SLO end-to-end fallan
+por entorno (como en S15); la búsqueda interna sin `--stale` sigue en 10,4 ms p95.
 
 | Registros | stale e2e p50 / p95 | stale interno p50 / p95 | search interno p95 |
 |---|---|---|---|
-| 1.000 | 1022.6 / 1169.0 ms | 93.6 / 111.1 ms | 10.8 ms |
-| 10.000 | 2027.8 / 2224.9 ms | 922.4 / 1316.2 ms | 16.7 ms |
+| 1.000 | 659.7 / 740.7 ms | 20.8 / 23.0 ms | 5.3 ms |
+| 10.000 | 803.3 / 876.4 ms | 101.1 / 111.6 ms | 10.4 ms |
 
 El prewarm paralelo de `render.py` se movió a `anchor.prewarm` y lo comparten el
-render y `Store.search(stale=True)`. En proceso, 10k con 1.000 anclas, 10 reps:
-serial p50 1325.6 ms (mín 1180.1) → prewarm p50 1178.0 ms (mín 1073.3); el disco
-de esta máquina (escaneo por fichero) limita la ganancia. Sin caché entre comandos:
-el hash solo vale para ese barrido.
+render y `Store.search(stale=True)`: un hash por ancla única y barrido, sin caché
+entre comandos. En proceso, 10k con 1.000 anclas sobre 8 ficheros, 10 reps:
+serial p50 407.9 ms (mín 316.0) → prewarm p50 80.4 ms (mín 62.6), 5,1x.
 
 ## Cobertura del test suite (2026-11-28)
 

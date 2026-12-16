@@ -7,10 +7,10 @@ cost if it breaches the 350 ms SLO.
 
 ## Scope
 
-- `bench/bench_cli.py`: `--stale` seeds 10 KB fresh anchors on 10 % of records and
-  measures `search --limit 5 --stale` end-to-end and in-process. The stale p95 counts
-  toward the 350 ms SLO; the JSON/text output includes `search_stale` and
-  `internal_search_stale` only with `--stale`.
+- `bench/bench_cli.py`: `--stale` seeds fresh 10 KB anchors on the `oauth` matches
+  (10 % of records) shared across 8 files and measures `search --limit 5 --stale`
+  end-to-end and in-process. The stale p95 counts toward the 350 ms SLO; the JSON/text
+  output includes `search_stale` and `internal_search_stale` only with `--stale`.
 - `src/cairn_mem/anchor.py`: `prewarm(rows, project_root)` moved from `render.py`
   (same 8-thread pool, one hash per file, no cache between commands).
 - `src/cairn_mem/render.py`: reuses `anchor.prewarm`.
@@ -31,12 +31,12 @@ cost if it breaches the 350 ms SLO.
 
 ## Evidence
 
-- `python bench/bench_cli.py --stale --reps 20 --json` at 10k: stale e2e p95
-  2224.9 ms, stale internal p50 922.4 / p95 1316.2 ms; normal search e2e p95
-  1438.7 ms, internal p95 16.7 ms. Startup floor on this machine: `python -c pass`
-  334.5 ms, `python -m cairn_mem.cli --help` 858.0 ms, so every e2e SLO fails here
-  from the environment (same as S15).
-- Serial vs prewarm, in process, 10k with 1000 anchors of 10 KB, 10 reps:
-  serial p50 1325.6 ms (min 1180.1) → prewarm p50 1178.0 ms (min 1073.3).
+- `python bench/bench_cli.py --stale --reps 20 --json` at 10k: stale e2e p50
+  803.3 / p95 876.4 ms, stale internal p50 101.1 / p95 111.6 ms; normal search e2e
+  p95 797.6 ms, internal p95 10.4 ms. Startup floor on this machine: `python -c pass`
+  p50 152.8 ms (min 136.9; baseline 72 ms), `python -m cairn_mem.cli --help` p50
+  487.2 ms, so every e2e SLO fails here from the environment (same as S15).
+- Serial vs prewarm, in process, 10k with 1,000 anchors over 8 files, 10 reps:
+  serial p50 407.9 ms (min 316.0) → prewarm p50 80.4 ms (min 62.6), 5.1x.
 - Full gate: 900 passed, 11 skipped, 4 xfailed; coverage 94.83 %; `ruff check src
   tests bench` clean; `mypy src` clean; `git diff --check` clean.

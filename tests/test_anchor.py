@@ -178,4 +178,9 @@ def test_search_stale_prewarm_hashes_each_anchor_once(tmp_path, monkeypatch):
     rows = store.search("memoria", stale=True)
     assert [row["anchor_path"] for row in rows] == ["b.py"]
     assert len(calls) == 2
+
+    calls.clear()
+    again = store.search("memoria", stale=True)
+    assert [row["anchor_path"] for row in again] == ["b.py"]
+    assert len(calls) == 2  # sin caché entre llamadas
     store.close()
