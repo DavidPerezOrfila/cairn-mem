@@ -327,10 +327,12 @@ before commit and the protected `main` PR flow.
   prewarm moved from `render.py` to `anchor.prewarm` and `Store.search(stale=True)` reuses
   it, with parity tests in `tests/test_anchor.py`. Numbers in `docs/BENCHMARKS.md` and
   [`docs/features/s45-search-stale-bench.md`](docs/features/s45-search-stale-bench.md).
-- [ ] **S46 (plan S5) — `doctor` reports every failure, not only the first.**
-  Accumulate invalid event lines and secret hits in `events.jsonl` and `sessions.jsonl`,
-  emit one `fail`/`warn` with a count and the first few locations, keep exit code 1 on
-  `fail`, and cover multiple-failure cases in `tests/test_doctor.py`.
+- [x] **S46 (plan S5) — `doctor` reports every failure, not only the first.** Closed
+  2026-12-16. `_events` accumulates every invalid line and every secret hit; `_sessions`
+  accumulates session secret hits; `run` emits one `fail`/`secrets` across both files with
+  the total count and the first 3 locations (`...` when more). Exit code stays 1 on `fail`.
+  Covered in `tests/test_doctor.py`; security review required. Evidence in
+  [`docs/features/s46-doctor-all-failures.md`](docs/features/s46-doctor-all-failures.md).
 - [ ] **S47 (plan S6, docs-only, optional) — Document structural limits.**
   Record the coarse-filesystem `(size, mtime_ns)` fingerprint limitation and the
   O(events.jsonl size) full-prefix sha1 on every save in `docs/DESIGN.md` and `PLAN.md`

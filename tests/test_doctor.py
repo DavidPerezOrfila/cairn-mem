@@ -363,6 +363,74 @@ def test_doctor_ignores_unrelated_claude_hooks(capsys, in_tmp):
     assert "ok    hook" in out
 
 
+def test_doctor_reports_every_invalid_event_line(capsys, in_tmp):
+    run(capsys, "init")
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        '{"op":"save"}\n' * 4, encoding="utf-8"
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 1
+    assert "fail  events" in out
+    assert "4 invalid lines" in out
+    assert "line 1" in out and "line 3" in out
+    assert "line 4" not in out and "..." in out
+
+
+def test_doctor_aggregates_secret_hits_into_one_check(capsys, in_tmp):
+    run(capsys, "init")
+    secret = "ghp_" + "a" * 36
+    event = {
+        "op": "save",
+        "id": "aaaaaaaaaaaa",
+        "ts": 1,
+        "kind": "fact",
+        "title": "t",
+        "body": f"token {secret}",
+    }
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        json.dumps(event) + "\n", encoding="utf-8"
+    )
+    (in_tmp / ".cairn" / "sessions.jsonl").write_text(
+        json.dumps({"op": "session", "id": "bbbbbbbbbbbb", "summary": secret}) + "\n",
+        encoding="utf-8",
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 1
+    assert out.count("fail  secrets") == 1
+    assert "2 secret hits" in out
+    assert "events.jsonl line 1" in out and "sessions.jsonl bbbbbbbbbbbb" in out
+
+
+def test_doctor_limits_secret_locations_to_the_first_three(capsys, in_tmp):
+    run(capsys, "init")
+    secret = "ghp_" + "a" * 36
+    events = [
+        {
+            "op": "save",
+            "id": f"{number:012x}",
+            "ts": number,
+            "kind": "fact",
+            "title": "t",
+            "body": f"token {secret}",
+        }
+        for number in range(1, 5)
+    ]
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 1
+    assert "4 secret hits" in out
+    assert "events.jsonl line 3" in out
+    assert "events.jsonl line 4" not in out and "..." in out
+
+
 def test_doctor_warns_on_invalid_claude_settings(capsys, in_tmp):
     run(capsys, "init")
     settings_path = in_tmp / ".claude" / "settings.json"
