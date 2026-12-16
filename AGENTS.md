@@ -30,14 +30,15 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (907 cases: 892 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (913 cases: 898 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
   `cairn.db` (F9), the purge under a concurrent append and its Git-excluded backup,
   incremental sync, retrieval, the paraphrase gate for `keywords`,
   the secrets corpus, dedupe/pin/purge/topics/history, the golden set, the integrity audit
-  fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, `setup`/`export`,
+  fixes, the unresolved-conflict-marker diagnosis in `rebuild` and `doctor`, the missing
+  Claude Code hook target diagnosis in `doctor`, `setup`/`export`,
   `CAIRN_LANG`, the write-side A/B detection and
   resumable rows, the Claude Code `Stop` arm, the `setup` hook install path for both
   harnesses, the backlog benches and the bench hygiene, the MCP tool-selection eval
@@ -273,7 +274,10 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   `reject_secrets` on every `save` (title/body/why/source/topic/keywords/anchor_path) and on
   every `sessions.jsonl` recap (S20: a stored secret is `fail`/`secrets`, the gate before
   `--share`), warns (`warn`/`events`) when a stored save's `ts` is more than 5 minutes ahead
-  of the local clock (F2 clock skew: it sorts last and blocks its `topic_key`), and refreshes
+  of the local clock (F2 clock skew: it sorts last and blocks its `topic_key`), warns
+  (`warn`/`hook`) when a configured `.claude/settings.json` cairn hook entry's `command`
+  or `cairn_stop.py` script target is missing (S44: never executed, remediation
+  `cairn setup claude-code`, personal scope skipped), and refreshes
   `cairn.db`/`MEMORY.md` only because it opens the `Store`,
   like every other command. Exit code 1 only on `fail`; `warn` keeps it 0. `GITIGNORE_ENTRIES`
   is defined once in `paths.py` (the `cairn.db-*` drift came from the copy in `doctor.py`).
