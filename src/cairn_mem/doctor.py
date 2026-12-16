@@ -4,7 +4,9 @@ No sale a la red. Los ficheros derivados (`cairn.db`, `MEMORY.md`) se refrescan 
 cualquier otro comando; el JSONL no se toca.
 """
 
+import json
 import os
+import shutil
 import sqlite3
 import sys
 import time
@@ -12,7 +14,7 @@ from pathlib import Path
 
 from cairn_mem.anchor import is_stale
 from cairn_mem.i18n import t
-from cairn_mem.paths import GITIGNORE_ENTRIES
+from cairn_mem.paths import GITIGNORE_ENTRIES, safe_path
 from cairn_mem.sessions import Sessions
 from cairn_mem.store import (
     SCHEMA_VERSION,
@@ -92,6 +94,150 @@ def _install() -> dict:
             ),
         )
     return _check("ok", "install", folders[0])
+
+
+def _printable(value: str, limit: int = 240) -> str:
+    cleaned = "".join(
+        ch if ch.isprintable() else f"\\x{ord(ch):02x}" for ch in value
+    )
+    return cleaned if len(cleaned) <= limit else cleaned[:limit] + "..."
+
+
+def _target_exists(raw: str, base: Path, command: bool) -> bool:
+    if not raw or any(ord(ch) < 32 for ch in raw):
+        return False
+    path = Path(raw)
+    try:
+        if command and not path.is_absolute() and "/" not in raw and "\\" not in raw:
+            return shutil.which(raw) is not None
+        if not path.is_absolute():
+            path = base / path
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _claude_hook(root: Path, personal: bool) -> dict:
+    """Comprueba que los destinos del hook instalado en .claude/settings.json existan."""
+    if personal:
+        return _check(
+            "ok",
+            "hook",
+            t("not applicable to personal scope", "no aplica al scope personal"),
+        )
+    repo = root.parent
+    relative = ".claude/settings.json"
+    try:
+        path = safe_path(repo, relative)
+    except (OSError, ValueError) as error:
+        return _check(
+            "warn",
+            "hook",
+            t(
+                f"{relative}: {error}: fix the file or run cairn setup claude-code",
+                f"{relative}: {error}: corrige el fichero o ejecuta cairn setup claude-code",
+            ),
+        )
+    if not path.exists():
+        return _check(
+            "ok",
+            "hook",
+            t("no Claude Code hook configured", "sin hook de Claude Code configurado"),
+        )
+    invalid = t(
+        f"{relative}: invalid JSON: fix the file before running cairn setup claude-code",
+        f"{relative}: JSON inválido: corrige el fichero antes de ejecutar cairn setup claude-code",
+    )
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return _check("warn", "hook", invalid)
+    if not isinstance(data, dict):
+        return _check("warn", "hook", invalid)
+    hooks = data.get("hooks")
+    if "hooks" in data and not isinstance(hooks, dict):
+        return _check("warn", "hook", invalid)
+    configured = 0
+    missing_commands: list[str] = []
+    missing_scripts: list[str] = []
+    if isinstance(hooks, dict):
+        for groups in hooks.values():
+            if not isinstance(groups, list):
+                continue
+            for group in groups:
+                if not isinstance(group, dict):
+                    continue
+                entries = group.get("hooks")
+                if not isinstance(entries, list):
+                    continue
+                for hook in entries:
+                    if not isinstance(hook, dict):
+                        continue
+                    args = hook.get("args")
+                    if not isinstance(args, list):
+                        continue
+                    script = next(
+                        (
+                            arg
+                            for arg in args
+                            if isinstance(arg, str)
+                            and arg.replace("\\", "/").rsplit("/", 1)[-1]
+                            == "cairn_stop.py"
+                        ),
+                        None,
+                    )
+                    if script is None:
+                        continue
+                    configured += 1
+                    command = hook.get("command")
+                    if not isinstance(command, str) or not command.strip():
+                        label = "<empty>"
+                    elif _target_exists(command, repo, True):
+                        label = ""
+                    else:
+                        label = _printable(command)
+                    if label and label not in missing_commands:
+                        missing_commands.append(label)
+                    if not _target_exists(script, repo, False):
+                        shown = _printable(script)
+                        if shown not in missing_scripts:
+                            missing_scripts.append(shown)
+    problems: list[str] = []
+    if missing_commands:
+        problems.append(
+            t(
+                f"{relative}: hook command not found: {', '.join(missing_commands)}: "
+                "fix the entry or run cairn setup claude-code",
+                f"{relative}: no se encuentra el comando del hook: "
+                f"{', '.join(missing_commands)}: corrige la entrada o ejecuta "
+                "cairn setup claude-code",
+            )
+        )
+    if missing_scripts:
+        problems.append(
+            t(
+                f"{relative}: hook script not found: {', '.join(missing_scripts)}: "
+                "run cairn setup claude-code",
+                f"{relative}: no se encuentra el script del hook: "
+                f"{', '.join(missing_scripts)}: ejecuta cairn setup claude-code",
+            )
+        )
+    if problems:
+        return _check("warn", "hook", "; ".join(problems))
+    if not configured:
+        return _check(
+            "ok",
+            "hook",
+            t(
+                "no cairn Claude Code hook configured",
+                "sin hook de Claude Code de cairn configurado",
+            ),
+        )
+    return _check(
+        "ok",
+        "hook",
+        t(f"{configured} hook entries present", f"{configured} entradas de hook presentes"),
+    )
 
 
 def _read_text(path: Path) -> str | None:
@@ -323,7 +469,7 @@ def _anchors(store: Store) -> dict:
     return _check("ok", "anchors", t("no stale anchors", "sin anclas stale"))
 
 
-def run(root: Path | None) -> list[dict]:
+def run(root: Path | None, personal: bool = False) -> list[dict]:
     checks = [_python(), _sqlite(), _install()]
     if root is None:
         checks.append(
@@ -338,6 +484,7 @@ def run(root: Path | None) -> list[dict]:
         )
         return checks
     checks.append(_check("ok", "store", str(root)))
+    checks.append(_claude_hook(root, personal))
     checks.append(_gitignore(root))
     checks.append(_events(root))
     checks.append(_sessions(root))

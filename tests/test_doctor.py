@@ -49,6 +49,7 @@ def test_doctor_json_lists_every_check(capsys):
         "sqlite",
         "install",
         "store",
+        "hook",
         "gitignore",
         "events",
         "sessions",
@@ -273,3 +274,103 @@ def test_doctor_warns_when_a_save_comes_from_a_clock_ahead(capsys, in_tmp):
     assert code == 0
     assert "warn  events" in out
     assert "ahead of this clock" in out
+
+
+def test_doctor_ok_with_configured_claude_hook_targets(capsys, in_tmp):
+    run(capsys, "init")
+    assert run(capsys, "setup", "claude-code")[0] == 0
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "ok    hook" in out
+
+
+def test_doctor_warns_when_the_claude_hook_command_is_missing(capsys, in_tmp):
+    run(capsys, "init")
+    assert run(capsys, "setup", "claude-code")[0] == 0
+    settings_path = in_tmp / ".claude" / "settings.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    missing = str(in_tmp / "gone" / "python")
+    for event in ("SessionStart", "Stop"):
+        for group in settings["hooks"][event]:
+            for hook in group["hooks"]:
+                hook["command"] = missing
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "warn  hook" in out
+    assert "hook command not found" in out and missing in out
+    assert "cairn setup claude-code" in out
+
+
+def test_doctor_warns_when_the_claude_hook_script_is_missing(capsys, in_tmp):
+    run(capsys, "init")
+    assert run(capsys, "setup", "claude-code")[0] == 0
+    script = in_tmp / ".claude" / "hooks" / "cairn_stop.py"
+    script.unlink()
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "warn  hook" in out
+    assert "hook script not found" in out and script.as_posix() in out
+    assert "cairn setup claude-code" in out
+
+
+def test_doctor_reports_both_missing_claude_hook_targets(capsys, in_tmp):
+    run(capsys, "init")
+    assert run(capsys, "setup", "claude-code")[0] == 0
+    settings_path = in_tmp / ".claude" / "settings.json"
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    missing = str(in_tmp / "gone" / "python")
+    for event in ("SessionStart", "Stop"):
+        for group in settings["hooks"][event]:
+            for hook in group["hooks"]:
+                hook["command"] = missing
+    settings_path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    (in_tmp / ".claude" / "hooks" / "cairn_stop.py").unlink()
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "warn  hook" in out
+    assert "hook command not found" in out and "hook script not found" in out
+
+
+def test_doctor_ignores_unrelated_claude_hooks(capsys, in_tmp):
+    run(capsys, "init")
+    settings_path = in_tmp / ".claude" / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    "Stop": [
+                        {"hooks": [{"type": "command", "command": "echo done"}]}
+                    ]
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "ok    hook" in out
+
+
+def test_doctor_warns_on_invalid_claude_settings(capsys, in_tmp):
+    run(capsys, "init")
+    settings_path = in_tmp / ".claude" / "settings.json"
+    settings_path.parent.mkdir()
+    settings_path.write_text("{not json", encoding="utf-8")
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 0
+    assert "warn  hook" in out
+    assert ".claude/settings.json" in out and "JSON" in out

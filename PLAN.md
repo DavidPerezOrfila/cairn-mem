@@ -316,11 +316,12 @@ before commit and the protected `main` PR flow.
   `tests/test_s20.py`; security review required. Acceptance: the new red cases fail
   before and pass after; existing accepted corpus stays green. Evidence in
   [`docs/features/s43-injection-articles.md`](docs/features/s43-injection-articles.md).
-- [ ] **S44 (plan S3) — `doctor` diagnoses missing Claude Code hook targets.**
-  `doctor.py` checks the configured `.claude/settings.json` hook command and script path
-  and reports a warning with remediation when either is missing; tests in
+- [x] **S44 (plan S3) — `doctor` diagnoses missing Claude Code hook targets.** Closed
+  2026-12-16. `doctor.py` checks the configured `.claude/settings.json` hook command and
+  script path and reports a warning with remediation when either is missing; tests in
   `tests/test_doctor.py`; security review required. The `setup.py` interpreter pin
-  (`sys.executable`) stays unchanged until a separate decision.
+  (`sys.executable`) stays unchanged until a separate decision. Evidence in
+  [`docs/features/s44-doctor-hook-targets.md`](docs/features/s44-doctor-hook-targets.md).
 - [ ] **S45 (plan S4) — Measure `search --stale`, optimize only if needed.**
   Add a `--stale` variant to `bench/bench_cli.py` at 10k records. If p95 exceeds the
   350 ms SLO, move the parallel anchor prewarm from `render.py` to `anchor.py` and reuse

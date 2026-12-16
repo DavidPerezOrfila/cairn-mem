@@ -459,7 +459,7 @@ def _cmd_doctor(ns) -> int:
             candidate = None
         # `CAIRN_DIR` no comprueba existencia: diagnosticar no puede crear el store.
         root = candidate if candidate is not None and candidate.exists() else None
-    checks = run(root)
+    checks = run(root, personal=ns.personal)
     if ns.json:
         _print_json(checks)
     else:
