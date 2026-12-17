@@ -81,6 +81,20 @@ missing or stale index at once both rebuild: SQLite serializes the writes (WAL,
 `busy_timeout` 30 s) and the last `meta` fingerprint wins, so a lost race costs a surplus
 rebuild, never a divergent index. `tests/test_s40.py` keeps 10 processes honest.
 
+### Structural limits (documented, not fixed)
+
+- **Coarse `(size, mtime_ns)` fingerprint:** `_sync` trusts that pair. On a filesystem
+  with coarse mtime resolution (FAT/exFAT, some network shares) or a replacement that
+  preserves both values, a same-size external edit can be missed and reads keep serving
+  the previous index until the JSONL grows or its mtime changes. Reopen if a real corpus
+  on such a filesystem loses updates; the fix would compare content or a file identity
+  on every open, not a cache.
+- **O(events.jsonl size) prefix sha1 on every save:** `_remember_fingerprint` hashes the
+  whole applied prefix (`_prefix_hash`) after each append so a replaced prefix is never
+  certified, which makes `save` time grow linearly with the log. Reopen if `save` p95 at
+  10k events or a real log approaches the 500 ms SLO; then consider an incremental hash
+  chain persisted under the existing re-stat guard.
+
 ## Ordering and clock skew
 
 The applied order is `(ts, line number)`, and `ts` comes from the writer's

@@ -6,7 +6,7 @@
   carries F2 (clock skew documented, `doctor` warns on a save more than 5 minutes ahead,
   `CHANGELOG.md` §4.11) and F9 (the 10-process missing-DB rebuild test, §4.12) on top of
   `0.20.0` with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
-  round through S41 is implemented, the Pi harness is merged, Bash save-attribution
+  round through S47 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
