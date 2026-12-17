@@ -161,6 +161,19 @@ empty venv: `pip install cairn-mem==0.20.1` reports `cairn 0.20.1`, `init` + `sa
 `search` + `doctor` (exit 0) round-trip, and a save with a `ts` one hour ahead then `doctor`
 prints the F2 warning from the installed wheel.
 
+**0.21.0 release:** 2026-12-17 on PyPI and tag `v0.21.0`, published from GitHub Actions
+with Trusted Publishing (run
+[50172503703](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/50172503703),
+`build` 10 s and `publish` 20 s, both green). Contents since 0.20.1: S41/H10 (safe Bash
+grammar), S42 (MCP limit defaults), S43 (injection detector articles and singular), S44
+(doctor hook targets), S45 (`search --stale` measurement and shared prewarm), S46 (doctor
+reports every failure), S47 (structural limits) and S48 (portable Claude Code hook
+interpreter). No schema change. Wheel sha256
+`c2462661f3fb4150f5635bb52643d364d5c79ae69e71c097d7c90936b9656a10`, sdist sha256
+`79b931b6a9441c1e5eacb81adf46d0b61b09063c7fc5e665a63bcf29b059b2b1`. Verified from PyPI in
+an empty venv: `cairn 0.21.0`, `init` + `save` + `search` + `doctor` (exit 0) round-trip,
+and `setup claude-code` writes bare `python` as the hook command.
+
 ## Round details
 
 The S30-S39 rounds (0.19.x) are described here.

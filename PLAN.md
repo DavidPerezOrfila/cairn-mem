@@ -284,7 +284,8 @@ F6, F7, F8, F9 and F10. `0.20.0` shipped F5, F6, F7, F8 and F10 on 2026-12-13, a
 `0.20.1` shipped F2 (clock skew documented, `doctor` warns on a save more than 5 minutes
 ahead) and F9 (the multi-process missing-DB rebuild stress test,
 [`docs/features/f9-missing-db-rebuild.md`](docs/features/f9-missing-db-rebuild.md)) on
-2026-12-14. Nothing from that audit or the closed backlog is pending.
+2026-12-14. `0.21.0` shipped S41-S48 on 2026-12-17. Nothing from that audit or the
+closed backlog is pending.
 
 S41/H10 closed on 2026-12-14: the Claude Code hook's Bash shell-semantics parser (2124 lines,
 64 functions) was replaced by a small safe command grammar (783 lines, 30 functions) with
