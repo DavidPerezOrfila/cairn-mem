@@ -2,10 +2,12 @@
 
 ## State and scope
 
-- **State:** `0.20.1` is published (2026-12-14, tag `v0.20.1`, Trusted Publishing); it
-  carries F2 (clock skew documented, `doctor` warns on a save more than 5 minutes ahead,
-  `CHANGELOG.md` §4.11) and F9 (the 10-process missing-DB rebuild test, §4.12) on top of
-  `0.20.0` with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
+- **State:** `0.21.0` is published (2026-12-17, tag `v0.21.0`, Trusted Publishing); it
+  carries S41/H10 (safe Bash grammar), S42 (MCP limit defaults), S43 (injection detector
+  articles and singular), S44 (doctor hook targets), S45 (`search --stale` measurement
+  and shared prewarm), S46 (doctor reports every failure), S47 (structural limits) and
+  S48 (portable Claude Code hook interpreter) on top of `0.20.1` with F2/F9 and `0.20.0`
+  with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
   round through S48 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
