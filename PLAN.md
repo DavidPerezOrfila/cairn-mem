@@ -264,6 +264,8 @@ reopens it.
 | Stale due to a whole-file anchor (false positives on large files) | It only warns (`⚠ revisar`), it does not hide. Measure the rate in the A/B. Anchor to the most specific file |
 | Windows startup latency (antivirus, pipx shim)                    | Measure end-to-end in M4. Minimal imports                                                                    |
 | Out-of-date memory after `git pull`                               | JSONL fingerprint plus automatic rebuild                                                                     |
+| Coarse `(size, mtime_ns)` fingerprint misses a same-size external edit | Documented in `docs/DESIGN.md` §"Structural limits". Reopen if a real corpus on a coarse-mtime filesystem (FAT/exFAT, network share) loses updates; fix with content or file identity on every open, not a cache |
+| Full-prefix sha1 on every save grows O(events.jsonl size)         | Documented in `docs/DESIGN.md` §"Structural limits". Reopen if `save` p95 at 10k or a real log approaches the 500 ms SLO; then persist an incremental hash chain under the re-stat guard |
 | Secrets                                                           | Rejection on write plus local-only by default                                                                |
 | FTS5 missing in some Python build                                 | Check at startup and fail with a clear message                                                               |
 
@@ -333,7 +335,8 @@ before commit and the protected `main` PR flow.
   the total count and the first 3 locations (`...` when more). Exit code stays 1 on `fail`.
   Covered in `tests/test_doctor.py`; security review required. Evidence in
   [`docs/features/s46-doctor-all-failures.md`](docs/features/s46-doctor-all-failures.md).
-- [ ] **S47 (plan S6, docs-only, optional) — Document structural limits.**
-  Record the coarse-filesystem `(size, mtime_ns)` fingerprint limitation and the
-  O(events.jsonl size) full-prefix sha1 on every save in `docs/DESIGN.md` and `PLAN.md`
-  §6, each with its reopen condition; no runtime change.
+- [x] **S47 (plan S6, docs-only, optional) — Document structural limits.** Closed
+  2026-12-17. `docs/DESIGN.md` §"Structural limits" and `PLAN.md` §6 record the
+  coarse-filesystem `(size, mtime_ns)` fingerprint gap and the O(events.jsonl size)
+  full-prefix sha1 on every save, each with its reopen condition; no runtime change.
+  Evidence in [`docs/features/s47-structural-limits.md`](docs/features/s47-structural-limits.md).
