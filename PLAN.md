@@ -340,3 +340,8 @@ before commit and the protected `main` PR flow.
   coarse-filesystem `(size, mtime_ns)` fingerprint gap and the O(events.jsonl size)
   full-prefix sha1 on every save, each with its reopen condition; no runtime change.
   Evidence in [`docs/features/s47-structural-limits.md`](docs/features/s47-structural-limits.md).
+- [x] **S48 — Portable Claude Code hook interpreter.** Closed 2026-12-17. `setup.py`
+  writes a bare `python` (Windows) / `python3` (POSIX) hook command instead of the
+  absolute `sys.executable`, and replaces an older absolute-interpreter `cairn_stop.py`
+  entry in place; decision in `docs/DECISIONS.md`, evidence in
+  [`docs/features/s48-claude-hook-python.md`](docs/features/s48-claude-hook-python.md).

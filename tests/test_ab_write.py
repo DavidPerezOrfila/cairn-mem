@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import re
 import runpy
 import subprocess
@@ -421,7 +422,7 @@ def test_cc_stop_arm_writes_settings_hook_and_baseline(tmp_path):
     assert script.read_bytes() == CC_HOOK_ASSET.read_bytes()
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.resolve().as_posix()],
     }
     settings = {

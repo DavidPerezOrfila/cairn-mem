@@ -95,7 +95,7 @@ def test_second_run_changes_nothing(capsys, in_tmp):
     script = in_tmp / HARNESSES["claude-code"]["hook"]
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.resolve().as_posix()],
     }
     for event in ("SessionStart", "Stop"):
@@ -260,7 +260,7 @@ def test_claude_code_installs_the_measured_hook(capsys, in_tmp):
     )
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.resolve().as_posix()],
     }
     for event in ("SessionStart", "Stop"):
@@ -270,6 +270,42 @@ def test_claude_code_installs_the_measured_hook(capsys, in_tmp):
     ignores = (in_tmp / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert ".cairn-nudge/" in ignores and ".cairn-nudge.log" in ignores
     assert f"hook: {script}" in out
+
+
+def test_claude_code_replaces_an_older_absolute_interpreter_hook(capsys, in_tmp):
+    from cairn_mem.setup import CC_HOOK_ASSET
+
+    script = in_tmp / HARNESSES["claude-code"]["hook"]
+    script.parent.mkdir(parents=True)
+    script.write_bytes(CC_HOOK_ASSET.read_bytes())
+    legacy = {
+        "type": "command",
+        "command": sys.executable,
+        "args": ["-I", script.resolve().as_posix()],
+        "timeout": 30,
+    }
+    settings_path = in_tmp / ".claude" / "settings.json"
+    settings_path.write_text(
+        json.dumps(
+            {
+                "hooks": {
+                    event: [{"hooks": [legacy]}]
+                    for event in ("SessionStart", "Stop")
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    assert run(capsys, "setup", "claude-code")[0] == 0
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    expected = {
+        "type": "command",
+        "command": "python" if os.name == "nt" else "python3",
+        "args": ["-I", script.resolve().as_posix()],
+        "timeout": 30,
+    }
+    for event in ("SessionStart", "Stop"):
+        assert settings["hooks"][event] == [{"hooks": [expected]}]
 
 
 def test_claude_code_preserves_settings_and_existing_session_hooks(capsys, in_tmp):
@@ -304,7 +340,7 @@ def test_claude_code_preserves_settings_and_existing_session_hooks(capsys, in_tm
     script = in_tmp / HARNESSES["claude-code"]["hook"]
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.resolve().as_posix()],
     }
     assert settings["hooks"]["SessionStart"][1] == {"hooks": [hook]}
@@ -382,7 +418,7 @@ def test_claude_code_hook_uses_exec_form_for_shell_metacharacters(capsys, in_tmp
     script = target / HARNESSES["claude-code"]["hook"]
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.resolve().as_posix()],
     }
     for event in ("SessionStart", "Stop"):
