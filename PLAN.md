@@ -346,3 +346,96 @@ before commit and the protected `main` PR flow.
   absolute `sys.executable`, and replaces an older absolute-interpreter `cairn_stop.py`
   entry in place; decision in `docs/DECISIONS.md`, evidence in
   [`docs/features/s48-claude-hook-python.md`](docs/features/s48-claude-hook-python.md).
+
+## 9. Audit plan (slices, 2026-12-17)
+
+**What this repo does:** `cairn-mem` saves agent decisions and context as JSONL files in
+each repository. It offers a CLI, an MCP server, file anchors, sessions and hooks for
+OpenCode, Claude Code and Pi.
+
+**Assumed load:** one developer or a small team; several agents and processes per
+repository; up to 10,000 memories. No server, payments or own authentication. The hooks do
+run code, so they need a security review.
+
+**Classification:** Critical. It touches data writes, secrets, hook execution and shared
+state between processes.
+
+**Work rule:** read-only audit. Do not change product code, tests, config or repo docs.
+Use temporary directories for reproductions and benchmarks. Every finding needs a concrete
+case and exact lines. Do not reopen closed backlog work without a measurement that meets
+its condition.
+
+### S49 — Map and baseline
+
+- [ ] Read `README.md`, `PLAN.md`, `docs/DESIGN.md`, `pyproject.toml`,
+  `.github/workflows/ci.yml` and `.github/workflows/publish.yml`.
+- [ ] Map inputs (`cli.py`, `mcp.py`, `setup.py`) and outputs (`store.py`, `render.py`,
+  `export.py`).
+- [ ] Run `pytest -q`, `ruff check src tests bench` and `mypy src`.
+- [ ] Record pre-existing failures and the audited version.
+
+**Output:** inventory of inputs, flows, modules, tests, commands and check status.
+**Time:** 10 minutes.
+
+### S50 — Truth, writes and concurrency
+
+- [ ] Read `store.py`, `jsonl.py`, `anchor.py`, `render.py`, `paths.py` and `sessions.py`
+  fully.
+- [ ] Trace `save`, `archive`, `purge`, `pin`, `rebuild`, incremental sync, tail repair and
+  project/personal scopes.
+- [ ] Look for lost events, races, wrong order, repeated rebuilds, O(n²) work, structural
+  limits and backups with secrets.
+- [ ] Cross-check with tests for concurrent writes, JSONL repair, purge and rebuild.
+
+**Output:** reproducible findings on correctness, data loss and shared state.
+**Time:** 20 minutes.
+
+### S51 — Inputs, security and configuration
+
+- [ ] Read `cli.py`, `mcp.py`, `setup.py`, `doctor.py`, `legacy.py` and the three packaged
+  hooks fully.
+- [ ] Trace user input → validation → write → response; JSON/JSONC config → repo files;
+  events → hook execution.
+- [ ] Look for injection, accidental execution of transcript commands, credentials, path
+  traversal, partial config changes and CLI/MCP differences.
+- [ ] Review the secrets corpus and the command parsers.
+
+**Output:** security findings with a concrete input, effect and smallest possible fix.
+**Time:** 20 minutes.
+
+### S52 — Scale, tests and code weight
+
+- [ ] Run relevant benches on temporary data: CLI, MCP, sync, retrieval, anchors and
+  hooks.
+- [ ] Look for work repeated by each process, memory that only grows, a query per item and
+  limits not tested under the assumed load.
+- [ ] Cross-check risky logic with tests that fail when it breaks.
+- [ ] Look for dead code, duplicates, avoidable dependencies and single-implementation
+  abstractions. Before calling code dead, search the whole tree, including tests, fixtures
+  and dynamic references.
+- [ ] Treat `shortcut:` and `ponytail:` comments as documented decisions.
+
+**Output:** evidence of scale, untested risks and real reduction opportunities.
+**Time:** 20 minutes.
+
+### S53 — Final report
+
+- [ ] Order findings: bugs → security and data loss → scale → missing tests → speed → lean
+  code.
+- [ ] Deliver at most 20 findings, numbered continuously and grouped as **Must fix /
+  Should fix / Nice to have**.
+- [ ] Use four parts per finding: **What this is / Problem / Fix / If we skip it**.
+- [ ] Include `file:lines`, a concrete case and the smallest fix; prefer deleting code.
+- [ ] Compute saved lines only from real findings.
+- [ ] Close with `Verdict:`, `Lean: -N lines, -M dependencies possible.` when applicable
+  and `Not checked:`.
+
+**Output:** audit report with no code changes.
+**Time:** 10 minutes.
+
+### Completion criteria
+
+- [ ] Every finding has evidence and a concrete case.
+- [ ] No proposed fix adds needless layers.
+- [ ] Parts not read or run are declared.
+- [ ] The repository is left unchanged.
