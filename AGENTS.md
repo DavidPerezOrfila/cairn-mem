@@ -6,7 +6,7 @@
   carries F2 (clock skew documented, `doctor` warns on a save more than 5 minutes ahead,
   `CHANGELOG.md` §4.11) and F9 (the 10-process missing-DB rebuild test, §4.12) on top of
   `0.20.0` with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
-  round through S47 is implemented, the Pi harness is merged, Bash save-attribution
+  round through S48 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
@@ -30,7 +30,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (918 cases: 903 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (919 cases: 904 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
@@ -303,7 +303,9 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   `claude-code` writes `.claude/hooks/cairn_stop.py` from `assets/stop/claude_code.py` —
   a `SessionStart` + `Stop` pair with per-session attribution and an install-time save
   baseline — after validating `.claude/settings.json` (`utf-8-sig`): invalid settings
-  fail with exit 1 and no writes, and the cairn command is appended only when absent.
+  fail with exit 1 and no writes, and the cairn command is bare `python` on Windows /
+  `python3` elsewhere (resolved from PATH at hook runtime, S48), replacing an older
+  absolute-interpreter `cairn_stop.py` entry in place or appended when absent.
   The install also adds `.cairn-nudge/` and `.cairn-nudge.log` to the root `.gitignore`.
   Both hooks are measured (OpenCode 30/30 against 20/30, S27; Claude Code 30/30 against
   16/30 for the snippet alone, 2026-11-24). `pi` writes `.pi/extensions/cairn-stop.ts`

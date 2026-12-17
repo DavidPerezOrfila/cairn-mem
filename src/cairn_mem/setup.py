@@ -5,7 +5,7 @@ instrucciones. Las rutas y formatos viven solo aquí.
 """
 
 import json
-import sys
+import os
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -170,6 +170,17 @@ def _save_count(path: Path) -> int:
     return count
 
 
+def _is_cairn_hook(entry: object) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    args = entry.get("args")
+    return isinstance(args, list) and any(
+        isinstance(arg, str)
+        and arg.replace("\\", "/").rsplit("/", 1)[-1] == "cairn_stop.py"
+        for arg in args
+    )
+
+
 def _hook_updates(harness: str, directory: Path) -> list[tuple[Path, bytes]]:
     spec = HARNESSES[harness]
     script = safe_path(directory, spec["hook"])
@@ -195,15 +206,25 @@ def _hook_updates(harness: str, directory: Path) -> list[tuple[Path, bytes]]:
     settings = _load_claude_settings(settings_path)
     hook = {
         "type": "command",
-        "command": sys.executable,
+        "command": "python" if os.name == "nt" else "python3",
         "args": ["-I", script.as_posix()],
     }
     settings_changed = False
     for event in CLAUDE_HOOK_EVENTS:
         groups = settings["hooks"][event]
-        if not any(
-            existing == hook for group in groups for existing in group.get("hooks", [])
-        ):
+        installed = False
+        for group in groups:
+            entries = group.get("hooks", [])
+            for index, existing in enumerate(entries):
+                if not _is_cairn_hook(existing):
+                    continue
+                installed = True
+                if existing != hook:
+                    updated = dict(existing)
+                    updated.update(hook)
+                    entries[index] = updated
+                    settings_changed = True
+        if not installed:
             groups.append({"hooks": [hook]})
             settings_changed = True
     if settings_changed:
