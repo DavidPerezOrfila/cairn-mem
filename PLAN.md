@@ -448,6 +448,11 @@ and the protected `main` PR flow. Check what the remote already fixed before edi
 
 ### S54 — Close the AWS/base64 secret gap
 
+**Closed 2026-12-18.** `secret_access_key` (with or without `AWS`/`aws-`) joined
+`_KEY_EXPLICIT`; a new pattern rejects unpadded 40-char base64 values that mix upper,
+lower and a digit or `+`/`/` (hex hashes still pass). Two new `MUST_REJECT` cases; no new
+`xfail`. Evidence in [`docs/features/s54-aws-base64-secrets.md`](docs/features/s54-aws-base64-secrets.md).
+
 - **Scope:** reject `AWS_SECRET_ACCESS_KEY` assignments and unpadded 40-char base64 values.
 - **Tests first:** add the AWS secret key and unpadded base64 cases to `MUST_REJECT` in
   `tests/test_secrets_corpus.py`; keep `MUST_ACCEPT` and `KNOWN_GAPS` unchanged.
@@ -458,6 +463,11 @@ and the protected `main` PR flow. Check what the remote already fixed before edi
   `xfail`.
 
 ### S55 — Unify the stale marker
+
+**Closed 2026-12-18.** `render.STALE_MARK` is `" ⚠ review"` and `cli.py` imports it
+(Spanish keeps `" ⚠ revisar"` via i18n); README, AGENT_SNIPPET, DESIGN and setup already
+used `⚠ review`. A test compares a stale L0 line and a stale search line against the same
+constant. Evidence in [`docs/features/s55-stale-marker.md`](docs/features/s55-stale-marker.md).
 
 - **Scope:** use one stale marker constant shared by `render.py` and `cli.py`; align
   `README.md`, `docs/AGENT_SNIPPET.md` and the tests to it. Preferred marker: `⚠ review`,
@@ -470,6 +480,11 @@ and the protected `main` PR flow. Check what the remote already fixed before edi
 - **Measurement:** one marker in L0, search output and agent docs.
 
 ### S56 — Keep pins monotonic
+
+**Closed 2026-12-18.** `_set_pin` stamps its event with
+`min(max(now, memory.ts + 1), MAX_TS)`, matching `archive`; a pin on a future-ts memory
+survives `rebuild()`. No future-`ts` rejection added (clock skew stays a `doctor`
+warning). Evidence in [`docs/features/s56-monotonic-pins.md`](docs/features/s56-monotonic-pins.md).
 
 - **Scope:** make `_set_pin` use `max(now, memory.ts + 1)` so a pin on a future-ts memory
   survives `rebuild()`. Future-timestamp rejection stays rejected: the remote documented

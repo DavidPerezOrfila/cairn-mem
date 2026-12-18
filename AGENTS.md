@@ -7,8 +7,11 @@
   articles and singular), S44 (doctor hook targets), S45 (`search --stale` measurement
   and shared prewarm), S46 (doctor reports every failure), S47 (structural limits) and
   S48 (portable Claude Code hook interpreter) on top of `0.20.1` with F2/F9 and `0.20.0`
-  with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. Every
-  round through S48 is implemented, the Pi harness is merged, Bash save-attribution
+  with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. On `main` after `0.21.0` (unreleased):
+  S54 (`AWS_SECRET_ACCESS_KEY`/`secret_access_key` and unpadded 40-char base64), S55
+  (single stale marker `" ⚠ review"` shared by L0 and CLI search) and S56 (pin events
+  ordered after a future-`ts` save so pins survive `rebuild()`). Every
+  round through S56 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
@@ -32,7 +35,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (919 cases: 904 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (923 cases: 908 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
@@ -176,7 +179,8 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   hide a stale anchor.
 - Project root: search for `.cairn/` upward from the cwd, or use `CAIRN_DIR`. The search
   excludes `~/.cairn` and `CAIRN_HOME` (the personal scope). Personal scope:
-  `CAIRN_HOME` or `~/.cairn`.
+  `CAIRN_HOME` or `~/.cairn`. A stale row ends with `render.STALE_MARK = " ⚠ review"` in
+  both the L0 and CLI search output (S55; Spanish CLI search says `" ⚠ revisar"`).
 
 ## Non-obvious rules
 
@@ -205,11 +209,13 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   Slack `xox[baprs]-` and `hooks.slack.com/services/`, Stripe `sk_live_`/`rk_live_`,
   `npm_`), `Bearer <token>` with at least one digit (prose like "Bearer authentication"
   must pass), URLs `://user:pass@`, Oracle `user/pass@host` and `jdbc:`, SAS `sig=`,
-  Fernet/AccountKey (base64 ≥42 with `=`), Azure `~XXXX~…`.
+  Fernet/AccountKey (base64 ≥42 with `=`), Azure `~XXXX~…`, unpadded 40-char base64
+  (upper+lower+digit or `+`/`/`, so hex 40 hashes still pass; S54).
   Named keys (`password`, `pwd`, `secret`, `token`, `api_key`, `client_secret`,
   `contraseña`, `_pass`/`_password`/`_secret` suffixes) reject only when the **value**
   carries a digit or a symbol other than `_`; `private_key`/`secret_key` reject any
   non-excluded value; `pass`/`clave` need upper+lower+digit (in EBS "clave" is a column).
+  `secret_access_key` (with or without `AWS`/`aws-`) is explicit too.
   `null`, `$VAR`, `%VAR%`, `<…>` pass — `hunter2` must stay rejected (the corpus in
   `tests/test_secrets_corpus.py` is the contract, both directions).
   A `body` over 500 characters, a `title` over 200 or a `why` over 2000 (multiline
@@ -227,7 +233,8 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   pin would outrank everything. At most 5 pins and 800 characters; they render first with
   `📌`. The row travels as a `pinned` field on a `save` event with the same id, **not** as a
   new `op`: older `parse_event`s reject an unknown `op` and a `--share` repo would stop
-  opening. `SCHEMA_VERSION = 6` (S22 added the `keywords` column; older JSONL replays
+  opening. The pin event's `ts` is `min(max(now, memory.ts + 1), MAX_TS)` (S56), like
+  `archive`, so a pin on a future-`ts` memory is applied after its save on rebuild. `SCHEMA_VERSION = 6` (S22 added the `keywords` column; older JSONL replays
   without it).
 - **Keywords (S22):** optional synonyms on `save` (`--keywords`, MCP `keywords`): ≤ 200
   characters, no control characters, whitespace normalized, empty means absent, and they go
