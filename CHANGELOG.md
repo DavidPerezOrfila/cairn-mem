@@ -174,6 +174,20 @@ interpreter). No schema change. Wheel sha256
 an empty venv: `cairn 0.21.0`, `init` + `save` + `search` + `doctor` (exit 0) round-trip,
 and `setup claude-code` writes bare `python` as the hook command.
 
+**0.22.0 release:** 2026-12-18 on PyPI and tag `v0.22.0`, published from GitHub Actions
+with Trusted Publishing (run
+[50389140725](https://github.com/DavidPerezOrfila/cairn-mem/actions/runs/50389140725),
+`build` 11 s and `publish` 17 s, both green). Contents since 0.21.0: S50-S52 local audit
+fixes (torn-tail purge safety, legacy import URI and dry-run validation, OpenCode hook
+error resilience, bounded session listing), S54 (AWS/base64 secret rejection), S55
+(unified stale marker), S56 (monotonic pins), S57 (read-only personal MCP read, L0
+replace retry, README dev extras), S58 (bounded `doctor` with prefilter, chunked scan
+and bench) and S59 (streaming `rebuild()` above 16 MiB with `bench/bench_rebuild.py`).
+No schema change. Wheel sha256
+`606c2498d991b046cbd842bea5656f7eb2dffcda5332bc89ca7e8707643b85ee`, sdist sha256
+`b1adb84080ba3260675d0b02327972daa4c53b1d730f1defbe44a8bd5ef1dc2b`. Verified from PyPI in
+an empty venv: `cairn 0.22.0`, `init` + `save` + `search` + `doctor` (exit 0) round-trip.
+
 ## Round details
 
 The S30-S39 rounds (0.19.x) are described here.
