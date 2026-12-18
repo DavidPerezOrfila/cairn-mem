@@ -543,17 +543,21 @@ materializar `mem`; y `_control_char` tiene fast path ASCII sin
 `unicodedata.category` (3.5M llamadas a `ord` a 10k). El corpus de secretos
 (`MUST_REJECT`) prueba que el prefilter nunca descarta un caso marcado.
 
-## S59a: `rebuild` a 10k y 300k (2026-12-18)
+## S59: `rebuild` a 10k y 300k (2026-12-18)
 
 `bench/bench_rebuild.py` mide `Store.rebuild()` en proceso sobre un `events.jsonl`
 sintético con `title`, `body`, `why`, `source`, `topic_key` y `keywords`, con
 `tracemalloc` activo para el pico. Baseline en `main` (posterior a 0.21.0 y previo
-a S59c) con `python bench/bench_rebuild.py --reps 1 --json`:
+a S59c) y después de S59c (tabla temporal SQLite por encima de 16 MiB), ambos con
+`python bench/bench_rebuild.py --reps 1 --json`:
 
-| Eventos | Tiempo | Pico |
-|---------|--------|------|
-| 10,000 | 2,604.5 ms | 25.19 MiB |
-| 300,000 | 86,566.9 ms | 749.00 MiB |
+| Eventos | Tiempo antes | Pico antes | Tiempo después | Pico después |
+|---------|--------------|------------|----------------|--------------|
+| 10,000 | 2,604.5 ms | 25.19 MiB | 2,534.1 ms | 25.19 MiB |
+| 300,000 | 86,566.9 ms | 749.00 MiB | 103,611.3 ms | 1.06 MiB |
 
-Las filas reconstruidas coinciden con los eventos en ambos casos (`rows` 10,000 y
-300,000), exit 0.
+A 10k el fichero (~3.3 MiB) queda por debajo del umbral de 16 MiB y usa el camino
+en memoria, sin cambio de pico. A 300k (~98 MiB) el camino con tabla temporal
+mantiene el pico plano en 1.06 MiB frente a 749.00 MiB (menos de 0.15 %). Las filas
+reconstruidas coinciden con los eventos en ambos casos (`rows` 10,000 y 300,000),
+exit 0.
