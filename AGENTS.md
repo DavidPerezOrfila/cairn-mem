@@ -2,21 +2,19 @@
 
 ## State and scope
 
-- **State:** `0.21.0` is published (2026-12-17, tag `v0.21.0`, Trusted Publishing); it
-  carries S41/H10 (safe Bash grammar), S42 (MCP limit defaults), S43 (injection detector
-  articles and singular), S44 (doctor hook targets), S45 (`search --stale` measurement
-  and shared prewarm), S46 (doctor reports every failure), S47 (structural limits) and
-  S48 (portable Claude Code hook interpreter) on top of `0.20.1` with F2/F9 and `0.20.0`
-  with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. On `main` after `0.21.0` (unreleased):
-  S54 (`AWS_SECRET_ACCESS_KEY`/`secret_access_key` and unpadded 40-char base64), S55
-  (single stale marker `" ⚠ review"` shared by L0 and CLI search), S56 (pin events
-  ordered after a future-`ts` save so pins survive `rebuild()`) and S57 (MCP personal
-  read without creating a missing home, retry on a transient L0 replace, README dev
-  extras), S58 (`doctor` secret prefilter, 1 MiB chunked JSONL scan, streaming
-  anchor query, and `bench/bench_doctor.py` budget) and S59 (`rebuild()` keeps the
-  in-memory path up to 16 MiB and streams larger `events.jsonl` through a SQLite temp
-  table ordered by `(ts, line)`; `bench/bench_rebuild.py` at 10k/300k). Every
-  round through S59 is implemented, the Pi harness is merged, Bash save-attribution
+- **State:** `0.22.0` is published (2026-12-18, tag `v0.22.0`, Trusted Publishing); it
+  carries S50-S52 local audit fixes (torn-tail purge safety, legacy import URI and
+  dry-run validation, OpenCode hook error resilience, bounded session listing), S54
+  (`AWS_SECRET_ACCESS_KEY`/`secret_access_key` and unpadded 40-char base64), S55 (single
+  stale marker `" ⚠ review"` shared by L0 and CLI search), S56 (pin events ordered after
+  a future-`ts` save so pins survive `rebuild()`), S57 (MCP personal read without
+  creating a missing home, retry on a transient L0 replace, README dev extras), S58
+  (`doctor` secret prefilter, 1 MiB chunked JSONL scan, streaming anchor query, and
+  `bench/bench_doctor.py` budget) and S59 (`rebuild()` keeps the in-memory path up to
+  16 MiB and streams larger `events.jsonl` through a SQLite temp table ordered by
+  `(ts, line)`; `bench/bench_rebuild.py` at 10k/300k) on top of `0.21.0` with S41/H10 to
+  S48 and `0.20.1`/`0.20.0` with F2/F9 and F5, F6, F7, F8, F10 and the new `PLAN.md` §8.
+  Every round through S59 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
