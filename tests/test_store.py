@@ -595,6 +595,14 @@ def test_archive_survives_rebuild_with_future_save(root):
     assert s.search("futuro") == []
 
 
+def test_pin_survives_rebuild_with_future_save(root):
+    s = Store(root)
+    mid = s.save(kind="fact", title="futuro", body="a", ts=9_999_999_999_999_999_999)
+    s.pin(mid)
+    s.rebuild()
+    assert s.get(mid)["pinned"] == 1
+
+
 def test_l0_failure_warns_instead_of_silence(store, monkeypatch, capsys):
     def locked(*args, **kwargs):
         raise OSError("archivo bloqueado")

@@ -54,7 +54,8 @@ _KEY_AMBIGUOUS = re.compile(
 )
 # Cualquier valor no excluido: el nombre ya dice qué es.
 _KEY_EXPLICIT = re.compile(
-    r"(?<![A-Za-z0-9_])(?i:private[-_]?key|secret[-_]?key)(?![A-Za-z0-9_])"
+    r"(?<![A-Za-z0-9_])(?i:private[-_]?key|secret[-_]?key"
+    r"|(?:aws[-_]?)?secret[-_]?access[-_]?key)(?![A-Za-z0-9_])"
     r"[\"']?\s*[:=]\s*[\"']?" + _VALUE_EXCLUDED + r"\S+"
 )
 
@@ -85,6 +86,12 @@ SECRET_PATTERNS = (
     # Azure AD client secret: ~XXXX~ + base62 largo.
     re.compile(r"(?<![\w~])~[A-Za-z0-9]{1,4}~[A-Za-z0-9._-]{20,}"),
     re.compile(r"[A-Za-z0-9+/]{42,}={1,2}"),
+    # S54: base64 de 40 sin relleno (clave secreta AWS). Exige mezcla de
+    # mayúscula, minúscula y dígito o símbolo para no cazar hashes hex ni prosa.
+    re.compile(
+        r"(?<![A-Za-z0-9+/])(?=[A-Za-z0-9+/]*[A-Z])(?=[A-Za-z0-9+/]*[a-z])"
+        r"(?=[A-Za-z0-9+/]*[0-9+/])[A-Za-z0-9+/]{40}(?![A-Za-z0-9+/=])"
+    ),
     re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9]{16,}"),
     re.compile(r"(?<![A-Za-z0-9])sk_test_[A-Za-z0-9]{8,}"),
     re.compile(r"https://hooks\.slack\.com/services/\S+"),
@@ -793,10 +800,13 @@ class Store:
                 self._check_pin_budget(memory)
             # Campo del evento `save` y no un `op` nuevo: una versión anterior del
             # CLI lo ignora, así que un repo con --share sigue abriéndose.
+            # S56: un pin sobre una memoria con `ts` futuro (importada) debe
+            # ordenarse después de su save al reconstruir, como archive.
+            ts = min(max(time.time_ns(), int(memory["ts"]) + 1), MAX_TS)
             event = {
                 "op": "save",
                 "id": id,
-                "ts": time.time_ns(),
+                "ts": ts,
                 "kind": memory["kind"],
                 "title": memory["title"],
                 "body": memory["body"],

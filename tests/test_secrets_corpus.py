@@ -37,6 +37,9 @@ MUST_REJECT = [
     "sk-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH",
     "sk_test_abcdefghijklmnop",
     "https://hooks.slack.com/services/T000/B000/XXXXXXXXXXXXXXXX",
+    # --- S54: AWS_SECRET_ACCESS_KEY y base64 de 40 sin relleno ---
+    "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    "aB3dE6gH9jK2mN5pQ8rS1tU4vW7xY0zA2bC5dE8f",
 ]
 
 MUST_ACCEPT = [

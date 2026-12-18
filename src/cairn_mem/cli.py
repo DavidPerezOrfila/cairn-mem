@@ -17,6 +17,7 @@ from cairn_mem.paths import (
     personal_dir,
     write_if_changed,
 )
+from cairn_mem.render import STALE_MARK
 from cairn_mem.sessions import Sessions
 from cairn_mem.setup import HARNESSES, setup
 from cairn_mem.store import KINDS, Store, format_ts, search_scopes
@@ -184,7 +185,7 @@ def _cmd_search(ns) -> int:
             topic = f"  [{r['topic_key']}]" if r.get("topic_key") else ""
             scope = "  [personal]" if r["scope"] == "personal" else ""
             source = f"  ({r['source']})" if r.get("source") else ""
-            stale = t("  ⚠ review", "  ⚠ revisar") if r["stale"] else ""
+            stale = t(STALE_MARK, " ⚠ revisar") if r["stale"] else ""
             partial = t("  (partial)", "  (parcial)") if r.get("partial") else ""
             print(
                 f"{r['id']}  {r['kind']}{topic}{scope}  {r['title']} — {snippet}"

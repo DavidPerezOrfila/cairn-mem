@@ -76,6 +76,37 @@ def test_l0_marks_stale(tmp_path):
     assert "⚠" in render.render_l0(s, project_root=str(root))
 
 
+def test_l0_and_cli_search_share_the_stale_marker(tmp_path, monkeypatch, capsys):
+    from cairn_mem.cli import main
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CAIRN_DIR", raising=False)
+    monkeypatch.setenv("CAIRN_HOME", str(tmp_path / "home"))
+    (tmp_path / "a.py").write_text("v1\n", encoding="utf-8")
+    main(["init"])
+    main(
+        [
+            "save",
+            "--kind",
+            "gotcha",
+            "--title",
+            "Marca",
+            "--body",
+            "cuerpo",
+            "--anchor",
+            "a.py",
+        ]
+    )
+    capsys.readouterr()
+    (tmp_path / "a.py").write_text("v2\n", encoding="utf-8")
+    l0 = render.render_l0(Store(str(tmp_path / ".cairn")), project_root=str(tmp_path))
+    main(["search", "Marca"])
+    out = capsys.readouterr().out
+    assert "⚠ review" in render.STALE_MARK
+    assert render.STALE_MARK in l0
+    assert render.STALE_MARK in out
+
+
 def test_l0_shows_topic_key_when_present(tmp_path):
     s = Store(str(tmp_path / ".cairn"))
     mid = s.save(
