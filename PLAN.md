@@ -541,15 +541,58 @@ passes its 2000 ms budget. Evidence in
 - **Measurement:** before/after `doctor` at 10k and 300k events, with time and peak memory
   written to `docs/BENCHMARKS.md`.
 
-### S59 — Decide rebuild scale handling
+### S59 — Rebuild scale handling (split into independent slices)
 
-- **Scope:** measure rebuild at 10k and 300k events on 0.21.0. Pick one: stream the JSONL
-  into a SQLite temp table and `ORDER BY ts`, or enforce a documented event/file cap with
-  a clear error. Record the decision in `docs/DECISIONS.md`.
-- **Tests first:** a rebuild test at the chosen scale or the documented cap error; the
-  result is unchanged for the existing cases.
-- **Gate:** full suite, ruff and mypy; rebuild bench with time and peak memory.
-- **Estimate:** 4 h.
-- **Files:** `src/cairn_mem/store.py`, `tests/test_store.py`, `bench/` (rebuild bench),
-  `docs/BENCHMARKS.md`, `docs/DECISIONS.md`.
-- **Measurement:** before/after at 10k and 300k: wall time and tracemalloc peak.
+The original 4 h slice is split so each part fits one small session. Run them in order:
+S59a produces the baseline, S59b records the decision, S59c implements it, and S59d
+verifies and closes the work.
+
+#### S59a — Rebuild benchmark and baseline (docs/bench only)
+
+- **Scope:** add a rebuild bench at 10k and 300k synthetic events that reports wall time and
+  tracemalloc peak, and record the current baseline without changing product code.
+- **Tests first:** none (bench only); keep the existing rebuild tests green.
+- **Gate:** `ruff check src tests bench`, `mypy src`, `git diff --check`; the bench exits
+  non-zero on its own failure.
+- **Estimate:** 45 min.
+- **Files:** `bench/bench_rebuild.py`, `docs/BENCHMARKS.md`.
+- **Measurement:** baseline wall time and tracemalloc peak at 10k and 300k events on the
+  current `main` (post-0.21.0 state), written to `docs/BENCHMARKS.md`.
+
+#### S59b — Decide rebuild scale handling (docs only)
+
+- **Scope:** from the S59a baseline pick one: stream the JSONL into a SQLite temp table and
+  `ORDER BY ts`, or enforce a documented event/file cap with a clear error. Record the
+  decision, reason and reopening condition in `docs/DECISIONS.md`.
+- **Tests first:** none (decision only).
+- **Gate:** `git diff --check`; decision cites the S59a numbers.
+- **Estimate:** 20 min.
+- **Files:** `docs/DECISIONS.md`.
+- **Measurement:** one concrete choice and threshold backed by the baseline numbers.
+
+#### S59c — Implement the chosen rebuild behavior
+
+- **Scope:** implement the S59b decision in `Store.rebuild()`: either the temp-table
+  `ORDER BY ts` path or the documented cap error. Existing rebuild behavior stays
+  unchanged.
+- **Tests first:** add the failing test for the chosen scale case or the documented cap
+  error; all existing rebuild tests stay green.
+- **Gate:** `pytest tests/test_store.py -q`, full suite, ruff and mypy.
+- **Estimate:** 1-2 h.
+- **Files:** `src/cairn_mem/store.py`, `tests/test_store.py`.
+- **Measurement:** new test fails before and passes after; rebuild result unchanged for the
+  existing cases.
+
+#### S59d — Verify, measure after and close the slice
+
+- **Scope:** rerun the S59a bench at 10k and 300k after S59c, record before/after wall time
+  and tracemalloc peak in `docs/BENCHMARKS.md`, add the evidence note in
+  `docs/features/s59-rebuild-scale.md`, and close S59a-S59d in `PLAN.md` and `AGENTS.md`.
+- **Tests first:** none (verification/doc slice); full suite must stay green.
+- **Gate:** full suite with coverage, `ruff check src tests bench`, `mypy src`,
+  `git diff --check`.
+- **Estimate:** 30 min.
+- **Files:** `docs/BENCHMARKS.md`, `docs/features/s59-rebuild-scale.md`, `PLAN.md`,
+  `AGENTS.md`.
+- **Measurement:** before/after at 10k and 300k (wall time and tracemalloc peak) and the
+  final test count recorded.
