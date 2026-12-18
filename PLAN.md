@@ -379,66 +379,67 @@ its condition.
 
 ### S50 — Truth, writes and concurrency
 
-- [ ] Read `store.py`, `jsonl.py`, `anchor.py`, `render.py`, `paths.py` and `sessions.py`
+- [x] Read `store.py`, `jsonl.py`, `anchor.py`, `render.py`, `paths.py` and `sessions.py`
   fully.
-- [ ] Trace `save`, `archive`, `purge`, `pin`, `rebuild`, incremental sync, tail repair and
+- [x] Trace `save`, `archive`, `purge`, `pin`, `rebuild`, incremental sync, tail repair and
   project/personal scopes.
-- [ ] Look for lost events, races, wrong order, repeated rebuilds, O(n²) work, structural
+- [x] Look for lost events, races, wrong order, repeated rebuilds, O(n²) work, structural
   limits and backups with secrets.
-- [ ] Cross-check with tests for concurrent writes, JSONL repair, purge and rebuild.
+- [x] Cross-check with tests for concurrent writes, JSONL repair, purge and rebuild.
 
 **Output:** reproducible findings on correctness, data loss and shared state.
 **Time:** 20 minutes.
 
 ### S51 — Inputs, security and configuration
 
-- [ ] Read `cli.py`, `mcp.py`, `setup.py`, `doctor.py`, `legacy.py` and the three packaged
+- [x] Read `cli.py`, `mcp.py`, `setup.py`, `doctor.py`, `legacy.py` and the three packaged
   hooks fully.
-- [ ] Trace user input → validation → write → response; JSON/JSONC config → repo files;
+- [x] Trace user input → validation → write → response; JSON/JSONC config → repo files;
   events → hook execution.
-- [ ] Look for injection, accidental execution of transcript commands, credentials, path
+- [x] Look for injection, accidental execution of transcript commands, credentials, path
   traversal, partial config changes and CLI/MCP differences.
-- [ ] Review the secrets corpus and the command parsers.
+- [x] Review the secrets corpus and the command parsers.
 
 **Output:** security findings with a concrete input, effect and smallest possible fix.
 **Time:** 20 minutes.
 
 ### S52 — Scale, tests and code weight
 
-- [ ] Run relevant benches on temporary data: CLI, MCP, sync, retrieval, anchors and
+- [x] Run relevant benches on temporary data: CLI, MCP, sync, retrieval, anchors and
   hooks.
-- [ ] Look for work repeated by each process, memory that only grows, a query per item and
+- [x] Look for work repeated by each process, memory that only grows, a query per item and
   limits not tested under the assumed load.
-- [ ] Cross-check risky logic with tests that fail when it breaks.
-- [ ] Look for dead code, duplicates, avoidable dependencies and single-implementation
+- [x] Cross-check risky logic with tests that fail when it breaks.
+- [x] Look for dead code, duplicates, avoidable dependencies and single-implementation
   abstractions. Before calling code dead, search the whole tree, including tests, fixtures
   and dynamic references.
-- [ ] Treat `shortcut:` and `ponytail:` comments as documented decisions.
+- [x] Treat `shortcut:` and `ponytail:` comments as documented decisions.
 
 **Output:** evidence of scale, untested risks and real reduction opportunities.
 **Time:** 20 minutes.
 
+
 ### S53 — Final report
 
-- [ ] Order findings: bugs → security and data loss → scale → missing tests → speed → lean
+- [x] Order findings: bugs → security and data loss → scale → missing tests → speed → lean
   code.
-- [ ] Deliver at most 20 findings, numbered continuously and grouped as **Must fix /
+- [x] Deliver at most 20 findings, numbered continuously and grouped as **Must fix /
   Should fix / Nice to have**.
-- [ ] Use four parts per finding: **What this is / Problem / Fix / If we skip it**.
-- [ ] Include `file:lines`, a concrete case and the smallest fix; prefer deleting code.
-- [ ] Compute saved lines only from real findings.
-- [ ] Close with `Verdict:`, `Lean: -N lines, -M dependencies possible.` when applicable
+- [x] Use four parts per finding: **What this is / Problem / Fix / If we skip it**.
+- [x] Include `file:lines`, a concrete case and the smallest fix; prefer deleting code.
+- [x] Compute saved lines only from real findings.
+- [x] Close with `Verdict:`, `Lean: -N lines, -M dependencies possible.` when applicable
   and `Not checked:`.
 
-**Output:** audit report with no code changes.
+**Output:** audit report with no code changes (`docs/audit-2026-12-18.local.md`).
 **Time:** 10 minutes.
 
 ### Completion criteria
 
-- [ ] Every finding has evidence and a concrete case.
-- [ ] No proposed fix adds needless layers.
-- [ ] Parts not read or run are declared.
-- [ ] The repository is left unchanged.
+- [x] Every finding has evidence and a concrete case.
+- [x] No proposed fix adds needless layers.
+- [x] Parts not read or run are declared.
+- [x] The repository is left unchanged.
 
 ## 10. Local audit plan (slices, 2026-12-18)
 
