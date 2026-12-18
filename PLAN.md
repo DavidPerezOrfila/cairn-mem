@@ -439,3 +439,85 @@ its condition.
 - [ ] No proposed fix adds needless layers.
 - [ ] Parts not read or run are declared.
 - [ ] The repository is left unchanged.
+
+## 10. Local audit plan (slices, 2026-12-18)
+
+From the local 2026-12-03 audit (previously L1-L6). Every slice keeps the repo gate
+(`pytest -q`, coverage, ruff, mypy, `git diff --check`), TDD first, review before commit
+and the protected `main` PR flow. Check what the remote already fixed before editing.
+
+### S54 — Close the AWS/base64 secret gap
+
+- **Scope:** reject `AWS_SECRET_ACCESS_KEY` assignments and unpadded 40-char base64 values.
+- **Tests first:** add the AWS secret key and unpadded base64 cases to `MUST_REJECT` in
+  `tests/test_secrets_corpus.py`; keep `MUST_ACCEPT` and `KNOWN_GAPS` unchanged.
+- **Gate:** `pytest tests/test_secrets_corpus.py -q`, full suite, ruff and mypy.
+- **Estimate:** 45 min.
+- **Files:** `src/cairn_mem/store.py`, `tests/test_secrets_corpus.py`.
+- **Measurement:** every new `MUST_REJECT` case fails before and passes after; no new
+  `xfail`.
+
+### S55 — Unify the stale marker
+
+- **Scope:** use one stale marker constant shared by `render.py` and `cli.py`; align
+  `README.md`, `docs/AGENT_SNIPPET.md` and the tests to it. Preferred marker: `⚠ review`,
+  which the CLI and docs already use.
+- **Tests first:** a stale L0 line and a stale CLI search line contain the same marker.
+- **Gate:** full suite, ruff and mypy; search the product docs for the canonical marker.
+- **Estimate:** 20-30 min.
+- **Files:** `src/cairn_mem/render.py`, `src/cairn_mem/cli.py`, `README.md`,
+  `docs/AGENT_SNIPPET.md`, `tests/test_render.py`.
+- **Measurement:** one marker in L0, search output and agent docs.
+
+### S56 — Keep pins monotonic
+
+- **Scope:** make `_set_pin` use `max(now, memory.ts + 1)` so a pin on a future-ts memory
+  survives `rebuild()`. Future-timestamp rejection stays rejected: the remote documented
+  clock skew and added a `doctor` warning.
+- **Tests first:** pin a future-ts memory, run `rebuild()`, assert `pinned` is still 1.
+- **Gate:** full suite, ruff and mypy.
+- **Estimate:** 30 min.
+- **Files:** `src/cairn_mem/store.py`, `tests/test_store.py`.
+- **Measurement:** the R3 pin repro stays pinned after rebuild.
+
+### S57 — Low batch: MCP personal read, L0 replace, README extras
+
+- **Scope:** guard `mcp._search` with `personal_dir().exists()` so `scope="personal"` on a
+  missing home does not create `~/.cairn`; serialize or retry `write_l0`'s `os.replace`
+  so the concurrent-first-run warning only prints on a real failure; fix the README dev
+  extras to include `pytest-cov` and `mypy`, and any remaining command-table drift.
+- **Tests first:** read-only MCP `search scope="personal"` leaves a missing home absent;
+  concurrent first saves do not print the replace warning. Check the README diff by hand.
+- **Gate:** `tests/test_mcp.py`, `tests/test_store.py`, full suite, ruff and mypy.
+- **Estimate:** 1-2 h.
+- **Files:** `src/cairn_mem/mcp.py`, `src/cairn_mem/store.py`, `README.md`,
+  `tests/test_mcp.py`, `tests/test_store.py`.
+- **Measurement:** R4 leaves the absent home absent; the 8-process first-run test has no
+  L0 warning.
+
+### S58 — Bound `doctor` with a prefilter and bench
+
+- **Scope:** add a cheap prefilter before `reject_secrets`, or scan in bounded chunks, and
+  add `bench/bench_doctor.py --events 10000` with a budget. Measure 0.21.0 first.
+- **Tests first:** `doctor` still detects a secret in title, body, why, source, topic,
+  keywords and anchor_path; the prefilter never skips a field the corpus marks.
+- **Gate:** `tests/test_doctor.py`, full suite, ruff and mypy;
+  `bench/bench_doctor.py --events 10000` under the budget.
+- **Estimate:** 2 h.
+- **Files:** `src/cairn_mem/doctor.py`, `tests/test_doctor.py`, `bench/bench_doctor.py`,
+  `docs/BENCHMARKS.md`.
+- **Measurement:** before/after `doctor` at 10k and 300k events, with time and peak memory
+  written to `docs/BENCHMARKS.md`.
+
+### S59 — Decide rebuild scale handling
+
+- **Scope:** measure rebuild at 10k and 300k events on 0.21.0. Pick one: stream the JSONL
+  into a SQLite temp table and `ORDER BY ts`, or enforce a documented event/file cap with
+  a clear error. Record the decision in `docs/DECISIONS.md`.
+- **Tests first:** a rebuild test at the chosen scale or the documented cap error; the
+  result is unchanged for the existing cases.
+- **Gate:** full suite, ruff and mypy; rebuild bench with time and peak memory.
+- **Estimate:** 4 h.
+- **Files:** `src/cairn_mem/store.py`, `tests/test_store.py`, `bench/` (rebuild bench),
+  `docs/BENCHMARKS.md`, `docs/DECISIONS.md`.
+- **Measurement:** before/after at 10k and 300k: wall time and tracemalloc peak.
