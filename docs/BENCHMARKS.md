@@ -514,3 +514,31 @@ ubuntu/macos/windows × Python 3.10/3.14. El comando local exacto termina con
 `Required test coverage of 80.0% reached. Total coverage: 95.22%`. Como control
 negativo, `python -m coverage report --fail-under=96` sale 1 y confirma que el gate
 no es decorativo.
+
+## S58: `doctor` acotado con prefilter y bench (2026-12-18)
+
+`bench/bench_doctor.py` mide `doctor.run` en proceso sobre un `events.jsonl`
+sintético con todos los campos que escanea (title, body, why, source, topic_key,
+keywords), con `tracemalloc` activo para el pico de memoria. El presupuesto es
+2000 ms por cada 10k eventos (escala lineal para `--events`). Baseline medido en
+`main` antes de S58 (`f14d21d`, 0.21.0 + S54-S57) con el mismo bench:
+
+| Eventos | Tiempo antes | Pico antes | Tiempo después | Pico después |
+|---------|--------------|------------|----------------|--------------|
+| 10,000 | 4,769.8 ms | 12.64 MiB | 1,188.6 ms | 4.25 MiB |
+| 300,000 | 274,986.8 ms | 369.11 MiB | 39,317.2 ms | 4.25 MiB |
+
+`python bench/bench_doctor.py --events 10000 --json` → 1188.6 ms (< 2000 ms),
+pico 4.25 MiB, exit 0. `--events 300000 --json` → 39317.2 ms (< 60000 ms),
+pico 4.25 MiB, exit 0.
+
+Antes: `_events` leía el JSONL entero con `decode_jsonl` y pasaba 7 campos de
+cada save por las 19 regex de `reject_secrets`; `_anchors` hacía `store.dump()`
+de toda la tabla `mem` (el pico de 369 MiB a 300k). Después: `reject_secrets`
+hace un prefilter barato (`_might_have_secret`: separadores `:=@~-`, mayúsculas,
+prefijos con `_` o `bearer`) antes de las regex; `doctor` lee en chunks de 1 MiB
+(`EVENT_CHUNK_BYTES`) y `_Hits` acumula el total guardando solo 3 muestras;
+`Store.anchor_rows()` itera solo `anchor_path`/`anchor_hash` activos sin
+materializar `mem`; y `_control_char` tiene fast path ASCII sin
+`unicodedata.category` (3.5M llamadas a `ord` a 10k). El corpus de secretos
+(`MUST_REJECT`) prueba que el prefilter nunca descarta un caso marcado.

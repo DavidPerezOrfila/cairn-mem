@@ -283,9 +283,38 @@ END;
 """
 
 
+# S58: pista barata antes de las 19 regex. Cualquier patrón de SECRET_PATTERNS
+# exige un separador de clave (`:`/`=`), `@`, `~` o guion, una mayúscula
+# (prefijos AKIA/eyJ/base64), un prefijo con guion bajo, o `bearer`.
+_UNDERSCORE_PREFIXES = (
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "sk_live_",
+    "rk_live_",
+    "npm_",
+    "sk_test_",
+)
+
+
+def _might_have_secret(text: str) -> bool:
+    if any(char in text for char in ":=@~-"):
+        return True
+    if not text.islower():
+        return True
+    if "_" in text and any(prefix in text for prefix in _UNDERSCORE_PREFIXES):
+        return True
+    return "bearer" in text.lower()
+
+
 def reject_secrets(*texts):
     for text in texts:
-        if text and any(p.search(text) for p in SECRET_PATTERNS):
+        if text and _might_have_secret(text) and any(
+            p.search(text) for p in SECRET_PATTERNS
+        ):
             raise ValueError(
                 "text looks like it contains a secret; rewrite it without it"
             )
@@ -306,14 +335,18 @@ def _control_char(text: str, allowed: str = "") -> str | None:
     ofuscaría: C0/C1, escapes de terminal, separadores Unicode y Cf (salvo
     ZWJ/ZWNJ y lo que diga `allowed`)."""
     for char in text:
+        code = ord(char)
+        if code < 32:
+            if char in allowed:
+                continue
+            return char
+        if code < 127:
+            continue
+        if code <= 159:
+            return char
         if char in allowed or char in _CF_JOINERS:
             continue
-        if (
-            ord(char) < 32
-            or 127 <= ord(char) <= 159
-            or char in ("\u2028", "\u2029")
-            or unicodedata.category(char) == "Cf"
-        ):
+        if char in ("\u2028", "\u2029") or unicodedata.category(char) == "Cf":
             return char
     return None
 
@@ -925,6 +958,14 @@ class Store:
         self._sync()
         rows = self._conn.execute("SELECT * FROM mem ORDER BY ts, id").fetchall()
         return [dict(r) for r in rows]
+
+    def anchor_rows(self):
+        """Filas activas con ancla, iteradas sin materializar `mem` entera (S58)."""
+        self._sync()
+        return self._conn.execute(
+            "SELECT anchor_path, anchor_hash FROM mem WHERE status = 'active' "
+            "AND anchor_path IS NOT NULL AND anchor_path != ''"
+        )
 
     def write_l0(self) -> str:
         """Regenera MEMORY.md de forma atómica y devuelve su contenido."""

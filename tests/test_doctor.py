@@ -218,6 +218,41 @@ def test_doctor_scans_secrets_in_anchor_path(capsys, in_tmp):
     assert code == 1 and "fail  secrets" in out
 
 
+SECRET_FIELDS = (
+    "title",
+    "body",
+    "why",
+    "source",
+    "topic_key",
+    "keywords",
+    "anchor_path",
+)
+
+
+@pytest.mark.parametrize("field", SECRET_FIELDS)
+def test_doctor_scans_secrets_in_every_field(capsys, in_tmp, field):
+    """S58: el prefilter no debe saltarse ninguno de los campos que audita."""
+    run(capsys, "init")
+    event = {
+        "op": "save",
+        "id": "aaaaaaaaaaaa",
+        "ts": 1,
+        "kind": "fact",
+        "title": "t",
+        "body": "b",
+        field: "ghp_" + "a" * 36,
+    }
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        json.dumps(event) + "\n", encoding="utf-8"
+    )
+
+    code, out, _ = run(capsys, "doctor")
+
+    assert code == 1
+    assert "fail  secrets" in out
+    assert "events.jsonl line 1" in out
+
+
 def test_doctor_tolerates_a_torn_multibyte_tail(capsys, in_tmp):
     """Auditoría #4: un crash corta la última línea a mitad de carácter UTF-8."""
     run(capsys, "init")
@@ -442,3 +477,32 @@ def test_doctor_warns_on_invalid_claude_settings(capsys, in_tmp):
     assert code == 0
     assert "warn  hook" in out
     assert ".claude/settings.json" in out and "JSON" in out
+
+
+def test_doctor_reads_events_in_bounded_chunks(capsys, in_tmp):
+    """S58: la lectura del JSONL es por trozos, no una lista de todas las líneas."""
+    run(capsys, "init")
+    # una línea válida que cruza la frontera de un trozo pequeño
+    events = [
+        {
+            "op": "save",
+            "id": f"{number:012x}",
+            "ts": number + 1,
+            "kind": "fact",
+            "title": f"t{number}",
+            "body": "x" * 200,
+        }
+        for number in range(20)
+    ]
+    (in_tmp / ".cairn" / "events.jsonl").write_text(
+        "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
+    )
+    from cairn_mem import doctor
+
+    original = doctor.EVENT_CHUNK_BYTES
+    doctor.EVENT_CHUNK_BYTES = 128
+    try:
+        code, out, _ = run(capsys, "doctor")
+    finally:
+        doctor.EVENT_CHUNK_BYTES = original
+    assert code == 0 and "20 events" in out

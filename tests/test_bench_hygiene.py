@@ -82,6 +82,16 @@ def test_mcp_bench_exits_1_when_the_slo_fails(monkeypatch, tmp_path):
     assert created and not list(tmp_path.iterdir())
 
 
+def test_doctor_bench_exits_1_when_the_budget_fails(monkeypatch, tmp_path):
+    module = _module("bench_doctor")
+    created = _track_tempdirs(monkeypatch, tmp_path)
+    monkeypatch.setattr(module, "BUDGET_MS", 10**9)
+    assert module.main(["--events", "10", "--reps", "1", "--json"]) == 0
+    monkeypatch.setattr(module, "BUDGET_MS", 0)
+    assert module.main(["--events", "10", "--reps", "1"]) == 1
+    assert created and not list(tmp_path.iterdir())
+
+
 def test_sync_bench_exits_1_when_the_slo_fails(monkeypatch, tmp_path):
     module = _module("bench_sync")
     created = _track_tempdirs(monkeypatch, tmp_path)
