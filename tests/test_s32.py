@@ -63,3 +63,6 @@ def test_opencode_hook_keeps_a_baseline_per_session():
     assert "let lastSeen = saves(directory)" in source
     assert "busy.has(sessionID)" in source
     assert source.index("await own(sessionID)") < source.index("nudged.add(sessionID)")
+    assert "MAX_TRACKED" in source
+    assert "nudged.delete(sessionID)" in source
+    assert "un fallo en un evento no puede cortar la suscripción" in source

@@ -40,6 +40,12 @@ export default Plugin.define({
     const baselines = new Map<string, number>()
     const nudged = new Set<string>()
     const busy = new Set<string>()
+    const MAX_TRACKED = 1024
+    const trim = <T>(items: Map<string, T> | Set<string>) => {
+      if (items.size < MAX_TRACKED) return
+      const oldest = items.keys().next().value
+      if (oldest !== undefined) items.delete(oldest)
+    }
 
     // El plugin vive en el servidor compartido: sin este filtro avisaría sesiones de
     // otros proyectos (medido 2026-11-21).
@@ -68,12 +74,25 @@ export default Plugin.define({
             if (!(await own(sessionID))) continue
             const current = saves(directory)
             const base = baselines.has(sessionID) ? baselines.get(sessionID) : lastSeen
+            if (!baselines.has(sessionID)) trim(baselines)
             baselines.set(sessionID, current)
             lastSeen = current
             if (base !== undefined && current > base) continue
+            trim(nudged)
             nudged.add(sessionID)
-            appendFileSync(log, sessionID + "\n")
-            await ctx.session.prompt({ sessionID, text: NUDGE })
+            baselines.delete(sessionID)
+            try {
+              appendFileSync(log, sessionID + "\n")
+            } catch {
+              // el log es evidencia del banco, no una condición para empujar
+            }
+            try {
+              await ctx.session.prompt({ sessionID, text: NUDGE })
+            } catch {
+              nudged.delete(sessionID)
+            }
+          } catch {
+            // un fallo en un evento no puede cortar la suscripción
           } finally {
             busy.delete(sessionID)
           }
