@@ -113,6 +113,9 @@ INJECTION_PATTERNS = (
 )
 
 MAX_TS = 2**63 - 1  # SQLite INTEGER es signed 64-bit
+# S59b: por debajo de este tamaño el rebuild cabe en memoria; por encima usa
+# una tabla temporal para no cargar el JSONL entero en una lista de eventos.
+REBUILD_IN_MEMORY_BYTES = 16 * 1024 * 1024
 
 # Palabras sin contenido: no deben exigir quórum ni decidir la abstención.
 STOPWORDS = frozenset(
@@ -995,6 +998,9 @@ class Store:
         # huella queda vieja y la siguiente lectura vuelve a reconstruir. Si se
         # guardara la huella final, se certificarían eventos que no se aplicaron.
         fingerprint = self._fingerprint()
+        if int(fingerprint[0]) > REBUILD_IN_MEMORY_BYTES:
+            self._rebuild_streamed(fingerprint)
+            return
         events = []
         raw = self.events.read_bytes() if self.events.exists() else b""
         if raw:
@@ -1024,6 +1030,73 @@ class Store:
                 self._apply(event)
             self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         self._remember_fingerprint(fingerprint, len(raw), hashlib.sha1(raw).hexdigest())
+        self.write_l0()
+
+    def _rebuild_streamed(self, fingerprint: tuple[str, str]) -> None:
+        """S59b: vuelca el JSONL a una tabla temporal y aplica por (ts, línea)."""
+        hasher = hashlib.sha1()
+        size = 0
+        line_number = 0
+        torn_tail = False
+        pending_error: ValueError | None = None
+        batch = []
+        with self._conn:
+            self._conn.execute("DROP TABLE IF EXISTS temp.rebuild_events")
+            self._conn.execute(
+                "CREATE TEMP TABLE rebuild_events ("
+                "sort_ts INTEGER NOT NULL, line INTEGER NOT NULL, event TEXT NOT NULL)"
+            )
+            with self.events.open("rb") as handle:
+                for raw_line in handle:
+                    hasher.update(raw_line)
+                    size += len(raw_line)
+                    if not raw_line.endswith(b"\n"):
+                        torn_tail = True
+                    encoding = "utf-8-sig" if size == len(raw_line) else "utf-8"
+                    try:
+                        text = raw_line.decode(encoding)
+                    except UnicodeDecodeError as error:
+                        if raw_line.endswith(b"\n"):
+                            raise ValueError(
+                                "events.jsonl is not valid UTF-8"
+                            ) from error
+                        continue
+                    for line in text.splitlines():
+                        number = line_number
+                        line_number += 1
+                        if not line.strip():
+                            continue
+                        if pending_error is not None:
+                            raise pending_error
+                        try:
+                            event = parse_event(line, number)
+                        except ValueError as error:
+                            pending_error = error
+                            continue
+                        sort_ts = min(int(event.get("ts", 0)), MAX_TS)
+                        batch.append((sort_ts, number, line))
+                        if len(batch) >= 500:
+                            self._conn.executemany(
+                                "INSERT INTO rebuild_events VALUES (?, ?, ?)", batch
+                            )
+                            batch.clear()
+            if batch:
+                self._conn.executemany(
+                    "INSERT INTO rebuild_events VALUES (?, ?, ?)", batch
+                )
+                batch.clear()
+            if pending_error is not None and not torn_tail:
+                raise pending_error
+            self._conn.execute("DELETE FROM mem")
+            rows = self._conn.execute(
+                "SELECT event FROM rebuild_events ORDER BY sort_ts, line"
+            )
+            for row in rows:
+                self._apply(json.loads(row["event"]))
+            rows.close()
+            self._conn.execute("DROP TABLE temp.rebuild_events")
+            self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        self._remember_fingerprint(fingerprint, size, hasher.hexdigest())
         self.write_l0()
 
     # --- internos ---
