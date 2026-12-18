@@ -543,6 +543,12 @@ passes its 2000 ms budget. Evidence in
 
 ### S59 — Rebuild scale handling (split into independent slices)
 
+**Closed 2026-12-18 (S59a-S59d).** `bench/bench_rebuild.py` baseline: 2,604.5 ms /
+25.19 MiB at 10k and 86,566.9 ms / 749.00 MiB at 300k. S59b chose the SQLite temp
+table `ORDER BY (ts, line)` above 16 MiB with no cap; S59c implemented it; after:
+2,534.1 ms / 25.19 MiB at 10k and 103,611.3 ms / 1.06 MiB at 300k. Evidence in
+[`docs/features/s59-rebuild-scale.md`](docs/features/s59-rebuild-scale.md).
+
 The original 4 h slice is split so each part fits one small session. Run them in order:
 S59a produces the baseline, S59b records the decision, S59c implements it, and S59d
 verifies and closes the work.

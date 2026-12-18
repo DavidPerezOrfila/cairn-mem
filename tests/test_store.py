@@ -57,6 +57,101 @@ def test_rebuild_from_jsonl_is_identical(store):
     assert store.dump() == before
 
 
+def test_streaming_rebuild_matches_in_memory_without_read_bytes(root, monkeypatch):
+    """S59c: por encima del umbral no se carga el JSONL entero en memoria."""
+    import cairn_mem.store as store_mod
+
+    Path(root).mkdir(parents=True, exist_ok=True)
+    events = [
+        {
+            "op": "save",
+            "id": "aaaaaaaaaaaa",
+            "ts": 20,
+            "kind": "fact",
+            "topic_key": "t",
+            "title": "viejo",
+            "body": "b",
+        },
+        {
+            "op": "save",
+            "id": "bbbbbbbbbbbb",
+            "ts": 30,
+            "kind": "fact",
+            "topic_key": "t",
+            "title": "nuevo",
+            "body": "b",
+        },
+        {
+            "op": "save",
+            "id": "cccccccccccc",
+            "ts": 10,
+            "kind": "fact",
+            "title": "suelto",
+            "body": "b",
+            "pinned": 1,
+        },
+        {"op": "archive", "id": "aaaaaaaaaaaa", "ts": 40},
+        {
+            "op": "save",
+            "id": "dddddddddddd",
+            "ts": 2**63 + 5,
+            "kind": "fact",
+            "title": "futuro",
+            "body": "b",
+        },
+    ]
+    payload = "\n".join(json.dumps(event) for event in events)
+    (Path(root) / "events.jsonl").write_text(payload, encoding="utf-8", newline="\n")
+    store = Store(root)
+    expected = store.dump()
+
+    monkeypatch.setattr(store_mod, "REBUILD_IN_MEMORY_BYTES", 1)
+
+    def fail_read_bytes(self):
+        raise AssertionError("rebuild read the whole JSONL")
+
+    monkeypatch.setattr(Path, "read_bytes", fail_read_bytes)
+    store.rebuild()
+    assert store.dump() == expected
+    assert store.get("bbbbbbbbbbbb")["status"] == "active"
+    assert store.get("aaaaaaaaaaaa")["status"] == "archived"
+    assert store.get("cccccccccccc")["pinned"] == 1
+
+
+def test_streaming_rebuild_tolerates_a_torn_tail(root, monkeypatch):
+    import cairn_mem.store as store_mod
+
+    monkeypatch.setattr(store_mod, "REBUILD_IN_MEMORY_BYTES", 1)
+    os.makedirs(root, exist_ok=True)
+    path = Path(root) / "events.jsonl"
+    first = {
+        "op": "save",
+        "id": "aaaaaaaaaaaa",
+        "ts": 1,
+        "kind": "fact",
+        "title": "ok",
+        "body": "b",
+    }
+    path.write_bytes(
+        (json.dumps(first) + "\n").encode("utf-8") + b'{"op":"save","id":"\xc3'
+    )
+    store = Store(root)
+    assert store.get("aaaaaaaaaaaa")["title"] == "ok"
+
+
+def test_streaming_rebuild_rejects_invalid_utf8_inside_file(root, monkeypatch):
+    import cairn_mem.store as store_mod
+
+    monkeypatch.setattr(store_mod, "REBUILD_IN_MEMORY_BYTES", 1)
+    os.makedirs(root, exist_ok=True)
+    (Path(root) / "events.jsonl").write_bytes(
+        b'{"op":"save","id":"aaaaaaaaaaaa","ts":1,"kind":"fact",'
+        b'"title":"t","body":"\xff"}\n'
+    )
+    with pytest.raises(ValueError, match="not valid UTF-8"):
+        Store(root)
+
+
 def test_search_returns_l1_shape(store):
     store.save(
         kind="gotcha", title="OAuth callback", body="redirect_uri debe coincidir"
