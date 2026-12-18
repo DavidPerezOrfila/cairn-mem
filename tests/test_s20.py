@@ -221,6 +221,18 @@ def test_purge_refuses_a_corrupt_middle_line(store, root):
     assert mid in path.read_text(encoding="utf-8")
 
 
+def test_purge_discards_an_invalid_torn_tail(store, root):
+    keep = store.save(kind="fact", title="uno", body="b1")
+    gone = store.save(kind="fact", title="dos", body="b2")
+    path = Path(root) / "events.jsonl"
+    with path.open("a", encoding="utf-8", newline="\n") as handle:
+        handle.write('{"op":"save","id":"torn')
+    assert store.purge(gone) == 1
+    fresh = Store(root)
+    assert fresh.get(gone) is None
+    assert fresh.get(keep)["title"] == "uno"
+
+
 PURGE_CHILD = """
 import sys, time
 from pathlib import Path

@@ -317,6 +317,27 @@ def test_dry_run_and_real_agree_on_session_secrets(capsys, in_tmp):
     assert real["sessions"] == 0 and real["rejected"] == 1
 
 
+def test_import_accepts_a_uri_reserved_character_in_path(capsys, in_tmp):
+    path = in_tmp / "legacy#name.db"
+    _db_with(path, [(1, "config", "Modelo", "What: deepseek", "repo", "global")])
+    report = import_legacy(str(path))
+    assert report["memories"] == 1 and report["rejected"] == 0
+
+
+def test_dry_run_and_real_agree_on_a_bad_timestamp(capsys, in_tmp):
+    _init(capsys, in_tmp)
+    path = in_tmp / "malafecha.db"
+    _db_with(path, [(1, "config", "Modelo", "What: deepseek", "repo", "global")])
+    conn = sqlite3.connect(path)
+    conn.execute("UPDATE observations SET created_at = 'not-a-date'")
+    conn.commit()
+    conn.close()
+    dry = import_legacy(str(path), dry_run=True)
+    real = import_legacy(str(path))
+    assert dry["memories"] == 0 and dry["rejected"] == 1
+    assert real["memories"] == 0 and real["rejected"] == 1
+
+
 def test_cli_import_requires_db(capsys, in_tmp):
     with pytest.raises(SystemExit):
         main(["import", "legacy"])

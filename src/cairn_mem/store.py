@@ -748,8 +748,7 @@ class Store:
                 event = json.loads(line)
             except ValueError:
                 if number == len(lines) - 1 and torn_tail:
-                    kept.append(line)  # crash a mitad de write: se conserva
-                    continue
+                    continue  # crash a mitad de write: se descarta el fragmento
                 raise ValueError(
                     f"events.jsonl line {number + 1}: invalid JSON; not purged"
                 )

@@ -87,7 +87,7 @@ def import_legacy(db_path, dry_run=False) -> dict:
             personal_sessions = Sessions(str(personal_dir()))
         return personal_sessions
 
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(
         """
@@ -114,6 +114,7 @@ def import_legacy(db_path, dry_run=False) -> dict:
             if dry_run:
                 try:
                     Sessions.validate(summary)
+                    _ts(row["created_at"])
                 except ValueError:
                     report["rejected"] += 1
                     continue
@@ -155,6 +156,7 @@ def import_legacy(db_path, dry_run=False) -> dict:
             try:
                 validate_topic(topic)
                 reject_secrets(title, body, why, topic)
+                _ts(row["created_at"])
             except ValueError:
                 report["rejected"] += 1
                 continue

@@ -80,13 +80,10 @@ class Sessions:
         record = self._records().get(_valid_id(id))
         return record[1] if record else None
 
-    def last(self):
-        """Último recap escrito, leyendo solo la cola. `context` se llama al
-        empezar cada sesión, así que no debe parsear el fichero entero. La
-        ventana se acumula hacia atrás: un recap de 20k con escapes supera los
-        64 KB y cabía partido en dos ventanas. Mismo orden que `all`: append."""
+    def _reverse(self):
+        """Recaps de más nuevo a más viejo, leyendo la cola por ventanas."""
         if not self.path.exists():
-            return None
+            return
         with self.path.open("rb") as f:
             end = f.seek(0, os.SEEK_END)
             buffer = b""
@@ -99,21 +96,35 @@ class Sessions:
                 for raw in reversed(complete):
                     record = _session_record(raw)
                     if record is not None:
-                        return record
+                        yield record
                 buffer = parts[0]
                 if len(buffer) > LONGEST_LINE:
                     buffer = b""  # línea corrupta gigante: sigue hacia atrás
                 end = start
-        return None
+
+    def last(self):
+        """Último recap escrito, leyendo solo la cola. `context` se llama al
+        empezar cada sesión, así que no debe parsear el fichero entero. La
+        ventana se acumula hacia atrás: un recap de 20k con escapes supera los
+        64 KB y cabía partido en dos ventanas. Mismo orden que `all`: append."""
+        return next(self._reverse(), None)
 
     def all(self, limit: int | None = None) -> list[dict]:
         # el nº de línea es el orden del append, el mismo que usa `last`:
         # `ts` no ordena porque un escritor con reloj atrasado lo rompería.
+        if limit is not None:
+            if limit <= 0:
+                return []
+            ordered = []
+            for record in self._reverse():
+                ordered.append(record)
+                if len(ordered) >= limit:
+                    break
+            return ordered
         records = sorted(
             self._records().values(), key=lambda item: item[0], reverse=True
         )
-        ordered = [record for _, record in records]
-        return ordered[: max(0, limit)] if limit is not None else ordered
+        return [record for _, record in records]
 
     def _records(self) -> dict[str, tuple[int, dict]]:
         if not self.path.exists():
