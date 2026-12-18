@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 from cairn_mem.anchor import is_stale
@@ -19,7 +20,6 @@ from cairn_mem.sessions import Sessions
 from cairn_mem.store import (
     SCHEMA_VERSION,
     Store,
-    decode_jsonl,
     fingerprint,
     parse_event,
     reject_secrets,
@@ -29,16 +29,35 @@ MAX_L0 = 3000
 # Un `ts` muy por delante del reloj local no se debe a una MCP lenta (S39).
 CLOCK_SKEW_NS = 5 * 60 * 1_000_000_000
 MAX_DETAIL_ITEMS = 3
+# S58: lectura por trozos del JSONL; una línea de evento es mucho menor.
+EVENT_CHUNK_BYTES = 1 << 20
 
 
 def _check(status: str, name: str, detail: str) -> dict:
     return {"status": status, "check": name, "detail": detail}
 
 
-def _locations(items: list[str]) -> str:
+class _Hits:
+    """Cuenta todos los fallos y guarda solo las primeras muestras."""
+
+    def __init__(self) -> None:
+        self.total = 0
+        self.items: list[str] = []
+
+    def add(self, item: str) -> None:
+        self.total += 1
+        if len(self.items) < MAX_DETAIL_ITEMS:
+            self.items.append(item)
+
+    def __bool__(self) -> bool:
+        return self.total > 0
+
+
+def _locations(items: list[str], total: int | None = None) -> str:
     """Primeras ubicaciones de una lista de fallos; el resto se elide."""
     shown = "; ".join(items[:MAX_DETAIL_ITEMS])
-    return f"{shown}; ..." if len(items) > MAX_DETAIL_ITEMS else shown
+    count = len(items) if total is None else total
+    return f"{shown}; ..." if count > MAX_DETAIL_ITEMS else shown
 
 
 def _python() -> dict:
@@ -47,7 +66,7 @@ def _python() -> dict:
 
 def _sqlite() -> dict:
     try:
-        with sqlite3.connect(":memory:") as conn:
+        with closing(sqlite3.connect(":memory:")) as conn:
             conn.execute("CREATE VIRTUAL TABLE probe USING fts5(x)")
     except sqlite3.OperationalError as error:
         return _check(
@@ -287,7 +306,48 @@ def _gitignore(root: Path) -> dict:
     )
 
 
-def _events(root: Path, secrets: list[str]) -> dict:
+def _ends_torn(path: Path) -> bool:
+    with path.open("rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() == 0:
+            return False
+        handle.seek(-1, os.SEEK_END)
+        return handle.read(1) != b"\n"
+
+
+def _iter_event_lines(path: Path):
+    """Líneas del JSONL por trozos, sin cargar el fichero entero.
+
+    Mantiene la tolerancia de `decode_jsonl`: un byte inválido en una línea
+    completa falla, y una cola sin `\\n` cortada a mitad de carácter multibyte
+    se descarta.
+    """
+    with path.open("rb") as handle:
+        remainder = b""
+        first = True
+        while True:
+            chunk = handle.read(EVENT_CHUNK_BYTES)
+            if not chunk:
+                break
+            data = remainder + chunk
+            if first:
+                first = False
+                if data.startswith(b"\xef\xbb\xbf"):
+                    data = data[3:]
+            parts = data.split(b"\n")
+            remainder = parts.pop()
+            for raw in parts:
+                text = raw.decode("utf-8")
+                yield from (text.splitlines() or [""])
+        if remainder:
+            try:
+                text = remainder.decode("utf-8")
+            except UnicodeDecodeError:
+                return
+            yield from (text.splitlines() or [""])
+
+
+def _events(root: Path, secrets: _Hits) -> dict:
     path = root / "events.jsonl"
     if not path.exists():
         return _check(
@@ -295,63 +355,66 @@ def _events(root: Path, secrets: list[str]) -> dict:
             "events",
             t("missing: created on save", "no existe: se crea al guardar"),
         )
+    count = 0
+    newest = 0
+    invalid = _Hits()
+    pending: str | None = None
     try:
-        raw = path.read_bytes()
+        torn_tail = _ends_torn(path)
+        for number, line in enumerate(_iter_event_lines(path)):
+            if not line.strip():
+                continue
+            if pending is not None:
+                invalid.add(pending)
+                pending = None
+            try:
+                event = parse_event(line, number)
+            except ValueError as error:
+                pending = str(error)
+                continue
+            if event["op"] == "save":
+                newest = max(newest, int(event.get("ts", 0)))
+                # S20: puerta antes de --share. El detector de escritura no ve lo que
+                # ya está guardado; un secreto viejo sigue en el fichero y en Git.
+                try:
+                    reject_secrets(
+                        event.get("title"),
+                        event.get("body"),
+                        event.get("why"),
+                        event.get("source"),
+                        event.get("topic_key"),
+                        event.get("keywords"),
+                        event.get("anchor_path"),
+                    )
+                except ValueError as error:
+                    secrets.add(
+                        t(
+                            f"events.jsonl line {number + 1} ({event['id']}): {error}",
+                            f"events.jsonl línea {number + 1} ({event['id']}): {error}",
+                        )
+                    )
+            count += 1
+    except UnicodeDecodeError:
+        return _check("fail", "events", t("not valid UTF-8", "no es UTF-8 válido"))
     except OSError as error:
         return _check(
             "fail", "events", t(f"unreadable: {error}", f"no se pudo leer: {error}")
         )
-    try:
-        lines = decode_jsonl(raw).splitlines()
-    except UnicodeDecodeError:
-        return _check("fail", "events", t("not valid UTF-8", "no es UTF-8 válido"))
-    last = max((i for i, line in enumerate(lines) if line.strip()), default=-1)
-    torn_tail = bool(raw) and not raw.endswith(b"\n")
-    count = 0
-    newest = 0
-    invalid: list[str] = []
-    for number, line in enumerate(lines):
-        if not line.strip():
-            continue
-        try:
-            event = parse_event(line, number)
-        except ValueError as error:
-            if number == last and torn_tail:
-                continue  # misma tolerancia que el rebuild
-            invalid.append(str(error))
-            continue
-        if event["op"] == "save":
-            newest = max(newest, int(event.get("ts", 0)))
-            # S20: puerta antes de --share. El detector de escritura no ve lo que
-            # ya está guardado; un secreto viejo sigue en el fichero y en Git.
-            try:
-                reject_secrets(
-                    event.get("title"),
-                    event.get("body"),
-                    event.get("why"),
-                    event.get("source"),
-                    event.get("topic_key"),
-                    event.get("keywords"),
-                    event.get("anchor_path"),
-                )
-            except ValueError as error:
-                secrets.append(
-                    t(
-                        f"events.jsonl line {number + 1} ({event['id']}): {error}",
-                        f"events.jsonl línea {number + 1} ({event['id']}): {error}",
-                    )
-                )
-        count += 1
-    if invalid:
-        total = len(invalid)
+    # La última línea no vacía sin `\n` puede ser una cola rasgada: misma
+    # tolerancia que el rebuild.
+    if pending is not None and not torn_tail:
+        invalid.add(pending)
+    if invalid.total:
+        total = invalid.total
         return _check(
             "fail",
             "events",
             t(
                 f"{total} invalid line{'s' if total != 1 else ''}: "
-                f"{_locations(invalid)}",
+                f"{_locations(invalid.items, total)}",
                 f"{total} línea{'s' if total != 1 else ''} "
-                f"inválida{'s' if total != 1 else ''}: {_locations(invalid)}",
+                f"inválida{'s' if total != 1 else ''}: "
+                f"{_locations(invalid.items, total)}",
             ),
         )
     ahead = newest - time.time_ns()
@@ -372,7 +435,7 @@ def _events(root: Path, secrets: list[str]) -> dict:
     return _check("ok", "events", t(f"{count} events", f"{count} eventos"))
 
 
-def _sessions(root: Path, secrets: list[str]) -> dict:
+def _sessions(root: Path, secrets: _Hits) -> dict:
     sessions = Sessions(str(root))
     if not sessions.path.exists():
         return _check(
@@ -394,7 +457,7 @@ def _sessions(root: Path, secrets: list[str]) -> dict:
         try:
             reject_secrets(record["summary"])
         except ValueError as error:
-            secrets.append(f"sessions.jsonl {record['id']}: {error}")
+            secrets.add(f"sessions.jsonl {record['id']}: {error}")
     return _check(
         "ok", "sessions", t(f"{len(records)} recaps", f"{len(records)} recaps")
     )
@@ -409,7 +472,9 @@ def _db(root: Path) -> dict:
             t("missing: rebuilt on open", "no existe: se reconstruye al abrir"),
         )
     try:
-        with sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True) as conn:
+        with closing(
+            sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        ) as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             stored = dict(conn.execute("SELECT key, value FROM meta").fetchall())
     except sqlite3.Error:
@@ -465,20 +530,17 @@ def _l0(root: Path) -> dict:
 
 
 def _anchors(store: Store) -> dict:
-    active = [row for row in store.dump() if row["status"] == "active"]
-    stale = [
-        row
-        for row in active
-        if row["anchor_path"]
-        and is_stale(row["anchor_path"], row["anchor_hash"], store.root.parent)
-    ]
+    stale = 0
+    for row in store.anchor_rows():
+        if is_stale(row["anchor_path"], row["anchor_hash"], store.root.parent):
+            stale += 1
     if stale:
         return _check(
             "warn",
             "anchors",
             t(
-                f"{len(stale)} stale: cairn check lists them",
-                f"{len(stale)} stale: cairn check los lista",
+                f"{stale} stale: cairn check lists them",
+                f"{stale} stale: cairn check los lista",
             ),
         )
     return _check("ok", "anchors", t("no stale anchors", "sin anclas stale"))
@@ -501,20 +563,20 @@ def run(root: Path | None, personal: bool = False) -> list[dict]:
     checks.append(_check("ok", "store", str(root)))
     checks.append(_claude_hook(root, personal))
     checks.append(_gitignore(root))
-    secrets: list[str] = []
+    secrets = _Hits()
     checks.append(_events(root, secrets))
     checks.append(_sessions(root, secrets))
     if secrets:
-        total = len(secrets)
+        total = secrets.total
         checks.append(
             _check(
                 "fail",
                 "secrets",
                 t(
                     f"{total} secret hit{'s' if total != 1 else ''}: "
-                    f"{_locations(secrets)}",
+                    f"{_locations(secrets.items, total)}",
                     f"{total} secreto{'s' if total != 1 else ''}: "
-                    f"{_locations(secrets)}",
+                    f"{_locations(secrets.items, total)}",
                 ),
             )
         )
@@ -525,5 +587,8 @@ def run(root: Path | None, personal: bool = False) -> list[dict]:
         checks.append(_check("fail", "index", str(error)))
         return checks
     checks.append(_l0(root))
-    checks.append(_anchors(store))
+    try:
+        checks.append(_anchors(store))
+    finally:
+        store.close()
     return checks

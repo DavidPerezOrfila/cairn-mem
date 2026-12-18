@@ -12,8 +12,9 @@
   (single stale marker `" ⚠ review"` shared by L0 and CLI search), S56 (pin events
   ordered after a future-`ts` save so pins survive `rebuild()`) and S57 (MCP personal
   read without creating a missing home, retry on a transient L0 replace, README dev
-  extras). Every
-  round through S57 is implemented, the Pi harness is merged, Bash save-attribution
+  extras) and S58 (`doctor` secret prefilter, 1 MiB chunked JSONL scan, streaming
+  anchor query, and `bench/bench_doctor.py` budget). Every
+  round through S58 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
@@ -37,7 +38,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (925 cases: 910 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (957 cases: 942 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without
@@ -87,14 +88,15 @@ python bench/bench_hits.py                          # condición §5 `hits` sobr
 python bench/hook_snapshot.py                       # regenera la fotografía del parser del hook
 python bench/hook_snapshot.py --check               # falla si la fotografía quedó obsoleta
 python bench/bench_anchors.py --reps 30             # coste de los anclas en save
+python bench/bench_doctor.py --events 10000         # coste de doctor, presupuesto 2000 ms (10k)
 python bench/ab_write.py --reps 30                  # A/B de escritura (requiere opencode)
 python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --json --rows-file bench/cc-round4-rows.jsonl
 ```
 
 - Benches: each one measures in a `TemporaryDirectory` and closes its `Store` in every
-  path (`closing`), because Windows cannot delete an open SQLite file. The three with an
-  SLO (`bench_cli`, `bench_mcp`, `bench_sync`) exit 1 when it fails, in the text and
-  `--json` paths. `bench/ab.py` (retrieval) and `bench/ab_write.py` (write side) need the
+  path (`closing`), because Windows cannot delete an open SQLite file. The four with an
+  SLO/budget (`bench_cli`, `bench_mcp`, `bench_sync`, `bench_doctor`) exit 1 when it
+  fails, in the text and `--json` paths. `bench/ab.py` (retrieval) and `bench/ab_write.py` (write side) need the
   `opencode` CLI and spend model tokens; their criteria live in `bench/ab_protocol.md` and
   `bench/ab_write_protocol.md`, written before measuring. Both reconfigure stdout to UTF-8
   (the agent answer carries `→` and accents, and the Windows console is cp1252).
@@ -287,7 +289,12 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   every `sessions.jsonl` recap (S20: a stored secret is `fail`/`secrets`, the gate before
   `--share`). Since S46 it does not stop at the first failure: it accumulates every invalid
   event line into `fail`/`events` and every secret hit across both JSONLs into one
-  `fail`/`secrets`, each with the total count and the first 3 locations plus `...`. It warns
+  `fail`/`secrets`, each with the total count and the first 3 locations plus `...`. Since
+  S58 it reads `events.jsonl` in 1 MiB chunks, counts every invalid/secret hit while
+  storing only 3 samples, runs the cheap `_might_have_secret` prefilter before
+  `reject_secrets`, reads anchors via `Store.anchor_rows()` without `dump()`, closes its
+  `Store` and probe connections, and `_control_char` skips `unicodedata.category` on
+  ASCII. It warns
   (`warn`/`events`) when a stored save's `ts` is more than 5 minutes ahead
   of the local clock (F2 clock skew: it sorts last and blocks its `topic_key`), warns
   (`warn`/`hook`) when a configured `.claude/settings.json` cairn hook entry's `command`

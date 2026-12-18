@@ -8,7 +8,7 @@ TODOS los valores son FALSOS. Tres listas:
 
 import pytest
 
-from cairn_mem.store import reject_secrets
+from cairn_mem.store import _might_have_secret, reject_secrets
 
 MUST_REJECT = [
     # --- ya cubiertos hoy (no deben regresar) ---
@@ -78,6 +78,12 @@ KNOWN_GAPS = [  # documentados; el detector heurístico no puede/debe cubrirlos
 def test_must_reject(text):
     with pytest.raises(ValueError):
         reject_secrets(text)
+
+
+@pytest.mark.parametrize("text", MUST_REJECT)
+def test_prefilter_never_skips_a_corpus_secret(text):
+    """S58: el prefilter barato no puede descartar nada que el corpus marque."""
+    assert _might_have_secret(text)
 
 
 @pytest.mark.parametrize("text", MUST_ACCEPT)

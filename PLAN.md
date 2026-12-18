@@ -519,6 +519,15 @@ Evidence in [`docs/features/s57-low-batch.md`](docs/features/s57-low-batch.md).
 
 ### S58 — Bound `doctor` with a prefilter and bench
 
+**Closed 2026-12-18.** `doctor` streams `events.jsonl` in 1 MiB chunks, caps
+reported samples while counting every hit, applies `_might_have_secret` before
+`reject_secrets`, and reads anchors via `Store.anchor_rows()` instead of
+`store.dump()`; `_control_char` skips `unicodedata.category` on ASCII. At 10k
+events 4,769.8 ms / 12.64 MiB → 1,188.6 ms / 4.25 MiB; at 300k 274,986.8 ms /
+369.11 MiB → 39,317.2 ms / 4.25 MiB. `bench/bench_doctor.py --events 10000`
+passes its 2000 ms budget. Evidence in
+[`docs/features/s58-doctor-prefilter-bench.md`](docs/features/s58-doctor-prefilter-bench.md).
+
 - **Scope:** add a cheap prefilter before `reject_secrets`, or scan in bounded chunks, and
   add `bench/bench_doctor.py --events 10000` with a budget. Measure 0.21.0 first.
 - **Tests first:** `doctor` still detects a secret in title, body, why, source, topic,
