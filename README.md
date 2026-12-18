@@ -63,8 +63,8 @@ uv tool install cairn-mem     # or: pipx install cairn-mem
 pip install -e ".[dev]"
 ```
 
-Cairn needs Python 3.10+ and no third-party runtime dependencies. The `dev` extra only
-adds pytest and ruff. It also needs SQLite with FTS5, which ships with the usual CPython
+Cairn needs Python 3.10+ and no third-party runtime dependencies. The `dev` extra adds
+pytest, pytest-cov, ruff and mypy. It also needs SQLite with FTS5, which ships with the usual CPython
 builds on Linux, macOS and Windows.
 
 ### Upgrade
@@ -327,6 +327,7 @@ resolving a conflict, run `cairn doctor` (and `cairn rebuild` if needed) before 
 pip install -e ".[dev]"
 pytest -q
 ruff check src tests bench
+mypy src
 python bench/bench_mcp.py --reps 20
 ```
 

@@ -393,7 +393,7 @@ def _search(server, args):
         raise TypeError("stale must be a boolean")
     scope = _scope(args, SCOPES, "all")
     personal = None
-    if scope != "project" and (scope == "personal" or personal_dir().exists()):
+    if scope != "project" and personal_dir().exists():
         personal = server.personal()
     project = None
     if scope != "personal":
