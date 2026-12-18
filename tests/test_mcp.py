@@ -91,6 +91,13 @@ def test_search_without_personal_dir_does_not_create_it(in_tmp):
     assert not (in_tmp / "home").exists()
 
 
+def test_read_only_search_personal_does_not_create_missing_home(in_tmp):
+    server = Server(read_only=True)
+    rows = json.loads(text(call(server, "search", query="t", scope="personal")))
+    assert rows == []
+    assert not (in_tmp / "home").exists()
+
+
 def test_search_transversal_merges_both_scopes():
     server = Server()
     project_id = text(

@@ -932,13 +932,20 @@ class Store:
         text = render_l0(self)
         tmp = self.root / f".MEMORY.md.{secrets.token_hex(4)}"
         tmp.write_text(text, encoding="utf-8", newline="\n")
-        try:
-            os.replace(tmp, self.root / "MEMORY.md")
-        except OSError as error:
-            # Windows: otro proceso (editor/antivirus) tiene MEMORY.md abierto.
-            # Es derivado: se regenera en el próximo save, pero el usuario debe saberlo.
-            tmp.unlink(missing_ok=True)
-            print(f"cairn: could not update MEMORY.md: {error}", file=sys.stderr)
+        for attempt in range(5):
+            try:
+                os.replace(tmp, self.root / "MEMORY.md")
+                return text
+            except OSError as error:
+                # Windows: otro proceso (replace concurrente, editor/antivirus)
+                # tiene MEMORY.md abierto. Reintentar el transitorio.
+                if attempt < 4:
+                    time.sleep(0.02)
+                    continue
+                # Es derivado: se regenera en el próximo save, pero el usuario debe saberlo.
+                tmp.unlink(missing_ok=True)
+                print(f"cairn: could not update MEMORY.md: {error}", file=sys.stderr)
+                return text
         return text
 
     # --- rebuild ---

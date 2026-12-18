@@ -75,6 +75,7 @@ def test_many_processes_open_a_root_without_a_db(tmp_path):
         for process in processes:
             _, err = process.communicate(timeout=120)
             assert process.returncode == 0, err.decode(errors="replace")
+            assert b"could not update MEMORY.md" not in err
     finally:
         for process in processes:
             if process.poll() is None:  # timeout o fallo: no dejar huérfanos

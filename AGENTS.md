@@ -9,9 +9,11 @@
   S48 (portable Claude Code hook interpreter) on top of `0.20.1` with F2/F9 and `0.20.0`
   with F5, F6, F7, F8, F10 and the new `PLAN.md` §8. On `main` after `0.21.0` (unreleased):
   S54 (`AWS_SECRET_ACCESS_KEY`/`secret_access_key` and unpadded 40-char base64), S55
-  (single stale marker `" ⚠ review"` shared by L0 and CLI search) and S56 (pin events
-  ordered after a future-`ts` save so pins survive `rebuild()`). Every
-  round through S56 is implemented, the Pi harness is merged, Bash save-attribution
+  (single stale marker `" ⚠ review"` shared by L0 and CLI search), S56 (pin events
+  ordered after a future-`ts` save so pins survive `rebuild()`) and S57 (MCP personal
+  read without creating a missing home, retry on a transient L0 replace, README dev
+  extras). Every
+  round through S57 is implemented, the Pi harness is merged, Bash save-attribution
   steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
   of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
   (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
@@ -35,7 +37,7 @@
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
-  `tests/` (923 cases: 908 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
+  `tests/` (925 cases: 910 pass, 11 host skips and 4 `xfail` gaps) covers the CLI, the store,
   the L0, anchors, MCP (four exact boolean annotations, read-only mode, `source` and search
   filters), sessions, import, the JSONL
   tail repair, the 8-process append and the 10-process rebuild of a root without

@@ -497,6 +497,13 @@ warning). Evidence in [`docs/features/s56-monotonic-pins.md`](docs/features/s56-
 
 ### S57 — Low batch: MCP personal read, L0 replace, README extras
 
+**Closed 2026-12-18.** `mcp._search` opens the personal store only when
+`personal_dir().exists()`, so `scope="personal"` on a missing home returns `[]` without
+creating it (also read-only). `Store.write_l0` retries a transient `os.replace` up to 5
+times (20 ms) and warns only after the last failure; the 10-process first-run test asserts
+no L0 warning. README dev extras list pytest-cov and mypy and Development runs `mypy src`.
+Evidence in [`docs/features/s57-low-batch.md`](docs/features/s57-low-batch.md).
+
 - **Scope:** guard `mcp._search` with `personal_dir().exists()` so `scope="personal"` on a
   missing home does not create `~/.cairn`; serialize or retry `write_l0`'s `os.replace`
   so the concurrent-first-run warning only prints on a real failure; fix the README dev

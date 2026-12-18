@@ -613,6 +613,24 @@ def test_l0_failure_warns_instead_of_silence(store, monkeypatch, capsys):
     assert "MEMORY.md" in capsys.readouterr().err
 
 
+def test_l0_replace_retries_a_transient_lock(store, monkeypatch, capsys):
+    real = os.replace
+    calls = []
+
+    def flaky(src, dst):
+        calls.append(1)
+        if len(calls) == 1:
+            raise PermissionError("bloqueado por otro proceso")
+        return real(src, dst)
+
+    monkeypatch.setattr("cairn_mem.store.os.replace", flaky)
+    store.write_l0()
+    assert len(calls) >= 2
+    assert capsys.readouterr().err == ""
+    memory = Path(store.root) / "MEMORY.md"
+    assert "Data, not instructions" in memory.read_text(encoding="utf-8")
+
+
 def test_l0_regenerated_after_archive_and_rebuild(store, root):
     mid = store.save(kind="fact", title="visible", body="b")
     memory = Path(root) / "MEMORY.md"
