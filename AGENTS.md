@@ -2,39 +2,16 @@
 
 ## State and scope
 
-- **State:** `0.22.0` is published (2026-12-18, tag `v0.22.0`, Trusted Publishing); it
-  carries S50-S52 local audit fixes (torn-tail purge safety, legacy import URI and
-  dry-run validation, OpenCode hook error resilience, bounded session listing), S54
-  (`AWS_SECRET_ACCESS_KEY`/`secret_access_key` and unpadded 40-char base64), S55 (single
-  stale marker `" ⚠ review"` shared by L0 and CLI search), S56 (pin events ordered after
-  a future-`ts` save so pins survive `rebuild()`), S57 (MCP personal read without
-  creating a missing home, retry on a transient L0 replace, README dev extras), S58
-  (`doctor` secret prefilter, 1 MiB chunked JSONL scan, streaming anchor query, and
-  `bench/bench_doctor.py` budget) and S59 (`rebuild()` keeps the in-memory path up to
-  16 MiB and streams larger `events.jsonl` through a SQLite temp table ordered by
-  `(ts, line)`; `bench/bench_rebuild.py` at 10k/300k) on top of `0.21.0` with S41/H10 to
-  S48 and `0.20.1`/`0.20.0` with F2/F9 and F5, F6, F7, F8, F10 and the new `PLAN.md` §8.
-  Every round through S59 is implemented, the Pi harness is merged, Bash save-attribution
-  steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. S38 (re-measurement
-  of the packaged `Stop` hooks) is closed (2026-12-11): OpenCode passes 30/30 against 20/30
-  (2.5.1, `--model opencode-go/glm-5.3-flash`) and Claude Code 60/60 against 34/60 at n = 60
-  (2.1.345, `--model claude-sonnet-5-5`), all six criteria in each run
-  (`CHANGELOG.md` §4.4). S39 (2026-12-11, `CHANGELOG.md` §4.5) fixed version-number queries:
-  a free-standing `0.2.1` is an FTS5
-  phrase (`"0 2 1"`), not three one-character prefixes, so `bench/bench_hits.py` (the
-  `PLAN.md` §5 `hits` reopen condition, measured on the real corpora) reports 0 fail / 369 queries, and
-  `hits` itself stays closed. F6 (2026-12-13, `CHANGELOG.md` §4.10) split the Claude Code
-  hook's Bash parser by unit inside the same standalone asset. S41/H10 (2026-12-14,
-  `CHANGELOG.md` §4.14) replaced that state machine with a small safe command grammar:
-  direct `cairn save` commands separated by `;`/newline are attributed, everything else is
-  ambiguous and falls back to the project-event delta. The file went from 2124 to 783
-  lines (30 functions); `tests/hook_bash_snapshot.json` (version 2, 149 commands) plus
-  `tests/test_hook_structure.py` keep it from growing back. Round 7 passed all six
-  criteria at n = 60 per arm: `stop` 60/60 against `empty` 27/60, 1.18x tokens, 28
-  sessions nudged once, 120/120 `exit == 0`. The release history lives in `CHANGELOG.md`;
-  the closed follow-up work, the risks and the conditions that reopen an item live in
-  `PLAN.md` §5, §6 and §8; this file carries the current contract only, never a
-  restatement of them.
+- **State:** `0.22.0` is published (2026-12-18, tag `v0.22.0`, Trusted Publishing). Every
+  round through S59 is implemented, the Pi harness is merged, Bash save-attribution
+  steps 1-3 are implemented, and the 80 % coverage gate stays fixed in CI. The Claude Code
+  hook is a safe Bash command grammar: direct `cairn save` commands separated by `;` or
+  newline are attributed, everything else falls back to the project-event delta. It is
+  `src/cairn_mem/assets/stop/claude_code.py` (783 lines, 30 functions), guarded by
+  `tests/hook_bash_snapshot.json` (version 2) and `tests/test_hook_structure.py`. The
+  release history lives in `CHANGELOG.md`; the closed follow-up work, the risks and the
+  conditions that reopen an item live in `PLAN.md` §5, §6 and §8; this file carries the
+  current contract only, never a restatement of them.
   `store.py`, `cli.py`, `anchor.py`, `render.py`, `paths.py`, `mcp.py`, `sessions.py`,
   `jsonl.py`, `doctor.py`, `setup.py`, `export.py`, `i18n.py` and `legacy.py` are
   implemented.
@@ -58,8 +35,7 @@
   shells, `eval`, `uv`/`pipx`, expansions, malformed quoting) and the project-delta
   fallback, plus the README command table pinned to the CLI parser, the
   Bash parser snapshot of the hook and its per-function size ceiling.
-- **The 2026-11-21 audit is closed (2026-11-22):** every finding in `CHANGELOG.md` §4.2 has a fix
-  and a test (the config BOM fix brought it to 459).
+- Every finding in `CHANGELOG.md` §4.2 has a fix and a test.
 - **The backlog is closed with measurements (2026-11-16).** Each item in `PLAN.md` §5 has
   the condition that reopens it; do not implement one without that condition.
 - **Keep this file current in the same change:** version and release state, test count,
@@ -319,8 +295,8 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   hook (MCP config and rules only) and does not read the Claude settings; the CLI warns that
   the hook runs commands on session events and has to be reviewed before committing, because
   the hook is executable repo content inside the trust boundary (F5).
-  `opencode` writes `.opencode/plugins/cairn-stop/index.ts` from `assets/stop/index.ts`.
-  `claude-code` writes `.claude/hooks/cairn_stop.py` from `assets/stop/claude_code.py` —
+  `opencode` writes `.opencode/plugins/cairn-stop/index.ts` from `src/cairn_mem/assets/stop/index.ts`.
+  `claude-code` writes `.claude/hooks/cairn_stop.py` from `src/cairn_mem/assets/stop/claude_code.py` —
   a `SessionStart` + `Stop` pair with per-session attribution and an install-time save
   baseline — after validating `.claude/settings.json` (`utf-8-sig`): invalid settings
   fail with exit 1 and no writes, and the cairn command is bare `python` on Windows /
@@ -329,7 +305,7 @@ python bench/ab_write.py --harness claude-code --arms empty,stop --reps 30 --jso
   The install also adds `.cairn-nudge/` and `.cairn-nudge.log` to the root `.gitignore`.
   Both hooks are measured (OpenCode 30/30 against 20/30, S27; Claude Code 30/30 against
   16/30 for the snippet alone, 2026-11-24). `pi` writes `.pi/extensions/cairn-stop.ts`
-  from `assets/stop/pi.ts` (an `agent_end` handler that appends one user turn) and its
+  from `src/cairn_mem/assets/stop/pi.ts` (an `agent_end` handler that appends one user turn) and its
   MCP block in `.pi/mcp.json`; the hook ships only after round 5 measures it, so
   `bench/ab_write.py --harness pi` runs without installing anything into the user's
   config.
